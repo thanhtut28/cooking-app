@@ -3,8 +3,6 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   useAnimatedProps,
-  withSpring,
-  withRepeat,
   withSequence,
   withTiming,
   Easing,
@@ -31,27 +29,19 @@ const INACTIVE_EAR_INNER = '#F0C8FF';
 const INACTIVE_EYES = '#666666';
 
 export function MyChefIcon({ size, focused }: TabIconProps) {
-  const scale = useSharedValue(focused ? 1 : 0.92);
+  const scale = useSharedValue(1);
   const eyeRy = useSharedValue(1.8);
 
   useEffect(() => {
-    scale.value = withSpring(focused ? 1 : 0.92, {
-      damping: 12,
-      stiffness: 150,
-    });
-
     if (focused) {
-      eyeRy.value = withRepeat(
-        withSequence(
-          withTiming(1.8, { duration: 3000, easing: Easing.linear }),
-          withTiming(0.2, { duration: 80, easing: Easing.ease }),
-          withTiming(1.8, { duration: 120, easing: Easing.ease }),
-        ),
-        -1,
-        false,
+      scale.value = withSequence(
+        withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
+        withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
       );
-    } else {
-      eyeRy.value = withTiming(1.8, { duration: 100 });
+      eyeRy.value = withSequence(
+        withTiming(0.2, { duration: 80, easing: Easing.ease }),
+        withTiming(1.8, { duration: 120, easing: Easing.ease }),
+      );
     }
   }, [focused, scale, eyeRy]);
 

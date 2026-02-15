@@ -35,7 +35,10 @@ export const colors = {
 
   berry: '#CE82FF',
   berryLight: '#DDA8FF',
-  cookFab: '#FF9600',
+  cookFab: '#8898B0',
+
+  coral: '#FF7F6B',
+  coralDark: '#D45A48',
 
   red: '#FF4B4B',
   redDark: '#CC2222',

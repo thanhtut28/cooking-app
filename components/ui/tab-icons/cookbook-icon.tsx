@@ -2,8 +2,6 @@ import { useEffect } from 'react';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
-  withRepeat,
   withSequence,
   withTiming,
   Easing,
@@ -16,48 +14,33 @@ interface TabIconProps {
   focused: boolean;
 }
 
-const ACTIVE_FILL = '#58CC02';
-const ACTIVE_SHADOW = '#3EA000';
-const ACTIVE_HIGHLIGHT = '#8ADD40';
-const ACTIVE_SPINE = '#3EA000';
+const ACTIVE_FILL = '#FF7F6B';
+const ACTIVE_SHADOW = '#D45A48';
+const ACTIVE_HIGHLIGHT = '#FFB0A0';
+const ACTIVE_SPINE = '#D45A48';
 const ACTIVE_PAGES = '#FFFFFF';
-const ACTIVE_RIBBON = '#FF4B4B';
-const INACTIVE_FILL = '#8EDD5A';
-const INACTIVE_SHADOW = '#6BBF38';
-const INACTIVE_HIGHLIGHT = '#B0EE80';
-const INACTIVE_SPINE = '#6BBF38';
+const ACTIVE_RIBBON = '#FFC800';
+const INACTIVE_FILL = '#FFB09F';
+const INACTIVE_SHADOW = '#E08878';
+const INACTIVE_HIGHLIGHT = '#FFD0C0';
+const INACTIVE_SPINE = '#E08878';
 const INACTIVE_PAGES = '#FFFFFF';
-const INACTIVE_RIBBON = '#FF8A8A';
+const INACTIVE_RIBBON = '#FFE066';
 
 export function CookbookIcon({ size, focused }: TabIconProps) {
-  const scale = useSharedValue(focused ? 1 : 0.92);
-  const rotation = useSharedValue(0);
+  const scale = useSharedValue(1);
 
   useEffect(() => {
-    scale.value = withSpring(focused ? 1 : 0.92, {
-      damping: 12,
-      stiffness: 150,
-    });
-
     if (focused) {
-      rotation.value = withRepeat(
-        withSequence(
-          withTiming(2, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-          withTiming(-2, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        true,
+      scale.value = withSequence(
+        withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
+        withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
       );
-    } else {
-      rotation.value = withTiming(0, { duration: 200 });
     }
-  }, [focused, scale, rotation]);
+  }, [focused, scale]);
 
   const containerStyle = useAnimatedStyle(() => ({
-    transform: [
-      { scale: scale.value },
-      { rotateZ: `${rotation.value}deg` },
-    ],
+    transform: [{ scale: scale.value }],
   }));
 
   const fill = focused ? ACTIVE_FILL : INACTIVE_FILL;

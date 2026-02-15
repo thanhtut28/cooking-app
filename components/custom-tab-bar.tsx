@@ -23,7 +23,7 @@ type IconComponent = (props: {
 
 const TAB_ICONS: Record<string, { icon: IconComponent; color: string }> = {
   index: { icon: HomeIcon, color: colors.red },
-  cookbook: { icon: CookbookIcon, color: colors.green },
+  cookbook: { icon: CookbookIcon, color: colors.coral },
   cook: { icon: CookIcon, color: colors.cookFab },
   groceries: { icon: GroceriesIcon, color: colors.gold },
   'my-chef': { icon: MyChefIcon, color: colors.purple },
@@ -47,7 +47,6 @@ function TabItem({
 
   const scale = useSharedValue(1);
   const IconComponent = tabConfig.icon;
-  const isCook = routeName === 'cook';
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -56,7 +55,7 @@ function TabItem({
   const handlePressIn = () => {
     scale.value = withSpring(0.9, { damping: 20, stiffness: 300, overshootClamping: true });
     if (process.env.EXPO_OS === 'ios') {
-      Haptics.impactAsync(isCook ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
 
@@ -74,7 +73,7 @@ function TabItem({
       <Animated.View
         style={[
           styles.tabContent,
-          !isCook && focused && {
+          focused && {
             backgroundColor: `${tabConfig.color}18`,
             borderColor: `${tabConfig.color}50`,
             borderWidth: 2,

@@ -2,16 +2,11 @@ import { useEffect } from 'react';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  useAnimatedProps,
-  withSpring,
-  withRepeat,
   withSequence,
   withTiming,
   Easing,
 } from 'react-native-reanimated';
 import Svg, { Path, Rect, G } from 'react-native-svg';
-
-const AnimatedG = Animated.createAnimatedComponent(G);
 
 interface TabIconProps {
   color: string;
@@ -27,35 +22,19 @@ const INACTIVE_SHADOW = '#E06868';
 const INACTIVE_HIGHLIGHT = '#FFB8B8';
 
 export function HomeIcon({ size, focused }: TabIconProps) {
-  const scale = useSharedValue(focused ? 1 : 0.92);
-  const steamX = useSharedValue(0);
+  const scale = useSharedValue(1);
 
   useEffect(() => {
-    scale.value = withSpring(focused ? 1 : 0.92, {
-      damping: 12,
-      stiffness: 150,
-    });
-
     if (focused) {
-      steamX.value = withRepeat(
-        withSequence(
-          withTiming(1.5, { duration: 800, easing: Easing.inOut(Easing.ease) }),
-          withTiming(-1.5, { duration: 800, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        true,
+      scale.value = withSequence(
+        withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
+        withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
       );
-    } else {
-      steamX.value = withTiming(0, { duration: 200 });
     }
-  }, [focused, scale, steamX]);
+  }, [focused, scale]);
 
   const containerStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-  }));
-
-  const steamProps = useAnimatedProps(() => ({
-    x: steamX.value,
   }));
 
   const fill = focused ? ACTIVE_FILL : INACTIVE_FILL;
@@ -66,24 +45,22 @@ export function HomeIcon({ size, focused }: TabIconProps) {
     <Animated.View style={containerStyle}>
       <Svg width={size} height={size} viewBox="0 0 32 32">
         {/* Steam */}
-        <AnimatedG animatedProps={steamProps}>
-          <Path
-            d="M12 9C12.5 7.5 11.5 6 12 4.5"
-            stroke={fill}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            fill="none"
-            opacity={focused ? 0.7 : 0.4}
-          />
-          <Path
-            d="M20 9C19.5 7.5 20.5 6 20 4.5"
-            stroke={fill}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            fill="none"
-            opacity={focused ? 0.7 : 0.4}
-          />
-        </AnimatedG>
+        <Path
+          d="M12 9C12.5 7.5 11.5 6 12 4.5"
+          stroke={fill}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          fill="none"
+          opacity={focused ? 0.7 : 0.4}
+        />
+        <Path
+          d="M20 9C19.5 7.5 20.5 6 20 4.5"
+          stroke={fill}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          fill="none"
+          opacity={focused ? 0.7 : 0.4}
+        />
 
         {/* Lid knob shadow */}
         <G transform="translate(0,3)">

@@ -2,16 +2,11 @@ import { useEffect } from 'react';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  useAnimatedProps,
-  withSpring,
-  withRepeat,
   withSequence,
   withTiming,
   Easing,
 } from 'react-native-reanimated';
-import Svg, { Path, Rect, G } from 'react-native-svg';
-
-const AnimatedG = Animated.createAnimatedComponent(G);
+import Svg, { Path, Rect, Circle, G, Line } from 'react-native-svg';
 
 interface TabIconProps {
   color: string;
@@ -22,94 +17,147 @@ interface TabIconProps {
 const ACTIVE_FILL = '#FFC800';
 const ACTIVE_SHADOW = '#DDA800';
 const ACTIVE_HIGHLIGHT = '#FFE060';
-const ACTIVE_CARROT = '#FF6B35';
-const ACTIVE_LEAVES = '#58CC02';
+const ACTIVE_HANDLE = '#DDA800';
+const ACTIVE_WHEEL = '#A0A0A0';
+const ACTIVE_WHEEL_HUB = '#777777';
+const ACTIVE_BAGUETTE = '#F0C870';
+const ACTIVE_LEAF = '#58CC02';
+
 const INACTIVE_FILL = '#FFE066';
 const INACTIVE_SHADOW = '#E8C840';
 const INACTIVE_HIGHLIGHT = '#FFF0A0';
-const INACTIVE_CARROT = '#FF9F68';
-const INACTIVE_LEAVES = '#8EDD5A';
+const INACTIVE_HANDLE = '#E8C840';
+const INACTIVE_WHEEL = '#BBBBBB';
+const INACTIVE_WHEEL_HUB = '#999999';
+const INACTIVE_BAGUETTE = '#F8DCA0';
+const INACTIVE_LEAF = '#8EDD5A';
 
 export function GroceriesIcon({ size, focused }: TabIconProps) {
-  const scale = useSharedValue(focused ? 1 : 0.92);
-  const leafRotation = useSharedValue(0);
+  const scale = useSharedValue(1);
 
   useEffect(() => {
-    scale.value = withSpring(focused ? 1 : 0.92, {
-      damping: 12,
-      stiffness: 150,
-    });
-
     if (focused) {
-      leafRotation.value = withRepeat(
-        withSequence(
-          withTiming(8, { duration: 600, easing: Easing.inOut(Easing.ease) }),
-          withTiming(-8, { duration: 600, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        true,
+      scale.value = withSequence(
+        withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
+        withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
       );
-    } else {
-      leafRotation.value = withTiming(0, { duration: 200 });
     }
-  }, [focused, scale, leafRotation]);
+  }, [focused, scale]);
 
   const containerStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
-  const leafProps = useAnimatedProps(() => ({
-    rotation: leafRotation.value,
-  }));
-
   const fill = focused ? ACTIVE_FILL : INACTIVE_FILL;
   const shadow = focused ? ACTIVE_SHADOW : INACTIVE_SHADOW;
   const highlight = focused ? ACTIVE_HIGHLIGHT : INACTIVE_HIGHLIGHT;
-  const foldColor = focused ? '#DDA800' : '#E8C840';
-  const carrot = focused ? ACTIVE_CARROT : INACTIVE_CARROT;
-  const carrotShadow = focused ? '#D84A15' : '#E07840';
-  const leaves = focused ? ACTIVE_LEAVES : INACTIVE_LEAVES;
+  const handle = focused ? ACTIVE_HANDLE : INACTIVE_HANDLE;
+  const wheel = focused ? ACTIVE_WHEEL : INACTIVE_WHEEL;
+  const wheelHub = focused ? ACTIVE_WHEEL_HUB : INACTIVE_WHEEL_HUB;
+  const baguette = focused ? ACTIVE_BAGUETTE : INACTIVE_BAGUETTE;
+  const leaf = focused ? ACTIVE_LEAF : INACTIVE_LEAF;
 
   return (
     <Animated.View style={containerStyle}>
       <Svg width={size} height={size} viewBox="0 0 32 32">
-        {/* Bag body shadow */}
+        {/* Handle shadow */}
         <G transform="translate(0,3)">
           <Path
-            d="M7 12L8 10H24L25 12V27C25 28.1 24.1 29 23 29H9C7.9 29 7 28.1 7 27V12Z"
+            d="M4 10Q4 6 8 6H10"
+            stroke={shadow}
+            strokeWidth={3}
+            strokeLinecap="round"
+            fill="none"
+          />
+        </G>
+
+        {/* Cart body shadow */}
+        <G transform="translate(0,3)">
+          <Path
+            d="M7 13H27L25 24Q25 26 23 26H11Q9 26 9 24L7 13Z"
             fill={shadow}
           />
         </G>
-        {/* Bag body */}
+
+        {/* Wheel shadows */}
+        <G transform="translate(0,3)">
+          <Circle cx={13} cy={28} r={2.2} fill={shadow} />
+          <Circle cx={23} cy={28} r={2.2} fill={shadow} />
+        </G>
+
+        {/* Handle */}
         <Path
-          d="M7 12L8 10H24L25 12V27C25 28.1 24.1 29 23 29H9C7.9 29 7 28.1 7 27V12Z"
+          d="M4 10Q4 6 8 6H10"
+          stroke={handle}
+          strokeWidth={3}
+          strokeLinecap="round"
+          fill="none"
+        />
+
+        {/* Cart body */}
+        <Path
+          d="M7 13H27L25 24Q25 26 23 26H11Q9 26 9 24L7 13Z"
           fill={fill}
         />
 
-        {/* Bag fold */}
-        <Rect x={7} y={10} width={18} height={4} rx={2} fill={foldColor} />
-
-        {/* Highlight */}
-        <Rect x={9} y={15} width={3.5} height={10} rx={1.75} fill={highlight} opacity={0.5} />
-
-        {/* Carrot shadow */}
-        <G transform="translate(0,2)">
-          <Path
-            d="M17 11L15.5 2.5C15.5 2 16 1.5 16.5 1.5H19.5C20 1.5 20.5 2 20.5 2.5L19 11"
-            fill={carrotShadow}
-          />
-        </G>
-        {/* Carrot */}
-        <Path
-          d="M17 11L15.5 2.5C15.5 2 16 1.5 16.5 1.5H19.5C20 1.5 20.5 2 20.5 2.5L19 11"
-          fill={carrot}
+        {/* Cart rim */}
+        <Line
+          x1={7}
+          y1={13}
+          x2={27}
+          y2={13}
+          stroke={shadow}
+          strokeWidth={1.5}
         />
 
-        {/* Carrot leaves */}
-        <AnimatedG animatedProps={leafProps} originX={18} originY={2.5}>
-          <Path d="M15.5 1.5C15.5 1.5 16 0 17 0C17.5 0 17.8 0.5 18 1.2" fill={leaves} />
-          <Path d="M20.5 1.5C20.5 1.5 20 0 19 0C18.5 0 18.2 0.5 18 1.2" fill={leaves} />
-        </AnimatedG>
+        {/* Cart grid lines */}
+        <Line
+          x1={8.5}
+          y1={18}
+          x2={26}
+          y2={18}
+          stroke={shadow}
+          strokeWidth={1}
+          opacity={0.4}
+        />
+        <Line
+          x1={9.5}
+          y1={22}
+          x2={25.5}
+          y2={22}
+          stroke={shadow}
+          strokeWidth={1}
+          opacity={0.4}
+        />
+
+        {/* Body highlight */}
+        <Rect x={9} y={14} width={2.5} height={9} rx={1.25} fill={highlight} opacity={0.5} />
+
+        {/* Wheels */}
+        <Circle cx={13} cy={28} r={2.2} fill={wheel} />
+        <Circle cx={13} cy={28} r={1} fill={wheelHub} />
+        <Circle cx={23} cy={28} r={2.2} fill={wheel} />
+        <Circle cx={23} cy={28} r={1} fill={wheelHub} />
+
+        {/* Baguette poking out top-right */}
+        <Path
+          d="M22 12L25 4"
+          stroke={baguette}
+          strokeWidth={3}
+          strokeLinecap="round"
+          fill="none"
+        />
+
+        {/* Apple (small circle near top-left) */}
+        <Circle cx={12} cy={10} r={2.2} fill="#FF4B4B" />
+        {/* Apple leaf */}
+        <Path
+          d="M12 8L13.5 6.5"
+          stroke={leaf}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          fill="none"
+        />
       </Svg>
     </Animated.View>
   );
