@@ -165,25 +165,36 @@ The COOK button opens a bottom sheet (not a tab screen) with action options.
 
 ## Design Tokens
 
-### Color Palette (Warm Culinary Theme)
+### Color Palette (Bold, Playful, Duolingo-Inspired)
 
-The palette draws from kitchen warmth -- spices, earthenware, fresh herbs. Not Duolingo's bright primary colors.
+The palette is vibrant and highly saturated -- bold primary colors that feel joyful and toylike. Depth comes from Duolingo-style thick 3D shadows (same hue, darker shade, 3px offset).
 
-- **Primary:** Warm terracotta/burnt orange (the "cook" action color)
-- **Secondary:** Deep sage green (freshness, herbs)
-- **Accent:** Golden amber (warmth, achievement glow)
-- **Background:** Warm off-white / cream (not pure white)
-- **Surface:** Soft warm gray with slight warmth
-- **Text Primary:** Dark warm brown (not pure black)
-- **Text Secondary:** Medium warm gray
-- **Error/Streak Risk:** Soft red (not alarming, more "concerned")
-- **Success/Streak Safe:** Warm green
+- **Red:** `#FF4B4B` / dark `#CC2222` (Home tab, errors, streak risk)
+- **Green:** `#58CC02` / dark `#3EA000` (Cookbook tab, success states)
+- **Gold:** `#FFC800` / dark `#DDA800` (Groceries tab, XP, achievements)
+- **Purple:** `#CE82FF` / dark `#A855E0` (My Chef tab)
+- **Orange:** `#FF9600` / dark `#D47800` (Cook FAB, streaks)
+- **Blue:** `#1CB0F6` / dark `#0095D9` (links, info states)
+- **Background:** Pure white `#FFFFFF`
+- **Surface:** Light gray `#F7F7F7`
+- **Text Primary:** Near-black `#2B2B2B`
+- **Text Secondary:** Medium gray `#777777`
+- **Border:** Soft gray `#E5E5E5`
+
+All colors defined in `constants/colors.ts`.
+
+### 3D Depth & Shadows
+
+- Icons use thick shadow layers: duplicate shape offset 3px down in a darker saturated hue (NOT transparent/blurred shadows)
+- The Cook FAB uses `borderBottomWidth: 6` for a chunky 3D button effect
+- Cards use subtle box shadows for elevation, not colored shadow layers
+- Active tab icons get a tinted pill background with a 2px colored border
 
 ### Themed Borders & Surfaces
 
-- Cards use subtle warm shadows (not cool gray shadows)
-- Borders are soft, rounded (12-16px radius) -- kitchen-friendly, not sharp
-- Surfaces may use subtle texture (parchment, linen) in key areas
+- Borders are soft and rounded (12-16px radius)
+- Clean white backgrounds with minimal visual noise
+- No textures -- flat, bold, graphic style
 
 ### Typography
 

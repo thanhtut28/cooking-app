@@ -210,7 +210,35 @@ The shareable cooking profile card must be "screenshot-worthy" and visually dist
 
 ---
 
-## 10. Ad UX: Keeping Ads Non-Intrusive
+## 10. Tab Bar: Gamified Navigation Identity
+
+The bottom tab bar is the user's "kitchen counter" -- warm, inviting, always accessible. Each tab icon is a distinct culinary object with its own color identity, making the navigation feel like a game rather than a utility app.
+
+**Icon Design Principles:**
+- Each icon is a recognizable kitchen object (pot, recipe book, grocery bag, fox chef mascot)
+- Chunky filled shapes with rounded proportions -- no thin outlines or strokes
+- Subtle inner highlights (lighter shade, top-left) create a 3D sticker/toy feel
+- Each icon has its own signature color: terracotta (Home), sage green (Cookbook), golden amber (Groceries), warm berry (My Chef)
+- Inactive state: desaturated to warm gray at 40% opacity
+
+**Active State Feedback:**
+- Tinted pill background (icon's color at 12% opacity) marks the active tab
+- Bounce-in animation via spring physics on focus change
+- Subtle idle loops per icon: steam sways (Home), pages shift (Cookbook), leaf wiggles (Groceries), fox blinks (My Chef)
+- Press animation: quick spring scale to 0.9 on press-in, 1.0 on release
+
+**COOK FAB (Floating Action Button):**
+- 56px circular button floating above the center of the tab bar
+- Warm flame gradient background (red-orange to terracotta)
+- White flame + pan SVG icon, always vibrant
+- Press triggers scale animation + medium haptic feedback
+- Acts as the visual centerpiece and primary call-to-action
+
+**Checklist item:** "Do tab icons feel like game items, not generic UI glyphs?"
+
+---
+
+## 11. Ad UX: Keeping Ads Non-Intrusive
 
 Ads fund the free tier, but they must never feel like interruptions. The goal is ads that blend into the experience rather than break it.
 
@@ -237,7 +265,7 @@ Ads fund the free tier, but they must never feel like interruptions. The goal is
 
 ---
 
-## 11. Summary Checklist for Designers
+## 12. Summary Checklist for Designers
 
 When designing any screen for this app, ask:
 
