@@ -1,9 +1,18 @@
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useMemo } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+   ActivityIndicator,
+   FlatList,
+   Image,
+   Platform,
+   Pressable,
+   StyleSheet,
+   Text,
+   View,
+} from "react-native";
 import Animated, {
    Easing,
    FadeIn,
@@ -35,6 +44,7 @@ import {
    buildSmartCategories,
    buildUserCollections,
    type SmartCategory,
+   type UserCollectionCategory,
 } from "@/lib/utils/cookbook-categories";
 
 function HeaderGlossOverlay() {
@@ -156,20 +166,32 @@ export default function CookbookScreen() {
       userStatus === "ready" && userId ? { userId } : "skip",
    );
 
-   const cookbooks = useQuery(
-      api.cookbooks.listUserCookbooks.listUserCookbooks,
+   const {
+      results: cookbookResults,
+      status: cookbookPaginationStatus,
+      loadMore: loadMoreCookbooks,
+   } = usePaginatedQuery(
+      api.cookbooks.listUserCookbooksPaginated.listUserCookbooksPaginated,
       userStatus === "ready" && userId ? { userId } : "skip",
+      { initialNumItems: 12 },
    );
 
    const smartCategories = useMemo(() => buildSmartCategories(recipes ?? []), [recipes]);
 
-   const userCollections = useMemo(() => buildUserCollections(cookbooks ?? []), [cookbooks]);
+   const userCollections = useMemo(
+      () => buildUserCollections(cookbookResults),
+      [cookbookResults],
+   );
+
+   const isCookbooksInitialLoading = cookbookPaginationStatus === "LoadingFirstPage";
+   const isCookbooksLoadingMore = cookbookPaginationStatus === "LoadingMore";
+   const canLoadMoreCookbooks = cookbookPaginationStatus === "CanLoadMore";
 
    const isLoading =
       userStatus === "loading" ||
-      (userStatus === "ready" && (recipes === undefined || cookbooks === undefined));
+      (userStatus === "ready" && (recipes === undefined || isCookbooksInitialLoading));
    const isError = userStatus === "error";
-   const isReady = userStatus === "ready" && recipes !== undefined && cookbooks !== undefined;
+   const isReady = userStatus === "ready" && recipes !== undefined && !isCookbooksInitialLoading;
    const isEmpty = isReady && recipes.length === 0;
 
    function navigateToImport() {
@@ -183,6 +205,34 @@ export default function CookbookScreen() {
       }
 
       router.push({ pathname: "/cookbook/category", params });
+   }
+
+   function handleLoadMoreCookbooks() {
+      if (canLoadMoreCookbooks) {
+         loadMoreCookbooks(12);
+      }
+   }
+
+   function renderCollectionItem({
+      item,
+      index,
+   }: {
+      item: UserCollectionCategory;
+      index: number;
+   }) {
+      return (
+         <CategoryCard
+            key={item.key}
+            label={item.name}
+            subtitle={`${item.count} ${item.count === 1 ? "recipe" : "recipes"}`}
+            icon={<CollectionIcon size={28} color={item.color} />}
+            recipeCount={item.count}
+            color={item.color}
+            colorDark={item.colorDark}
+            onPress={() => navigateToCategory("collection", String(item.id))}
+            enterDelay={80 + (smartCategories.length + index) * 60}
+         />
+      );
    }
 
    return (
@@ -239,55 +289,52 @@ export default function CookbookScreen() {
                      <HeaderAddButton onPress={navigateToImport} />
                   </View>
 
-                  <ScrollView
+                  <FlatList
+                     data={userCollections}
+                     keyExtractor={item => item.key}
+                     renderItem={renderCollectionItem}
                      contentContainerStyle={styles.scrollContent}
                      showsVerticalScrollIndicator={false}
-                  >
-                     <View style={styles.categoryList}>
-                        {smartCategories.map((category, index) => (
-                           <CategoryCard
-                              key={category.key}
-                              label={category.label}
-                              subtitle={category.subtitle}
-                              icon={renderCategoryIcon(category.icon, category.color)}
-                              recipeCount={category.count}
-                              color={category.color}
-                              colorDark={category.colorDark}
-                              onPress={() => navigateToCategory(category.filter, category.value)}
-                              enterDelay={80 + index * 60}
-                           />
-                        ))}
-                     </View>
-
-                     {userCollections.length > 0 && (
+                     onEndReachedThreshold={0.45}
+                     onEndReached={handleLoadMoreCookbooks}
+                     ListHeaderComponent={
                         <>
-                           <Text style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
-                              Collections
-                           </Text>
                            <View style={styles.categoryList}>
-                              {userCollections.map((collection, index) => (
+                              {smartCategories.map((category, index) => (
                                  <CategoryCard
-                                    key={collection.key}
-                                    label={collection.name}
-                                    subtitle={`${collection.count} ${
-                                       collection.count === 1 ? "recipe" : "recipes"
-                                    }`}
-                                    icon={<CollectionIcon size={28} color={collection.color} />}
-                                    recipeCount={collection.count}
-                                    color={collection.color}
-                                    colorDark={collection.colorDark}
+                                    key={category.key}
+                                    label={category.label}
+                                    subtitle={category.subtitle}
+                                    icon={renderCategoryIcon(category.icon, category.color)}
+                                    recipeCount={category.count}
+                                    color={category.color}
+                                    colorDark={category.colorDark}
                                     onPress={() =>
-                                       navigateToCategory("collection", String(collection.id))
+                                       navigateToCategory(category.filter, category.value)
                                     }
-                                    enterDelay={80 + (smartCategories.length + index) * 60}
+                                    enterDelay={80 + index * 60}
                                  />
                               ))}
                            </View>
-                        </>
-                     )}
 
-                     <View style={{ height: 80 }} />
-                  </ScrollView>
+                           {userCollections.length > 0 ? (
+                              <Text style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
+                                 Collections
+                              </Text>
+                           ) : null}
+                        </>
+                     }
+                     ListFooterComponent={
+                        <>
+                           {isCookbooksLoadingMore ? (
+                              <View style={styles.paginationLoader}>
+                                 <ActivityIndicator size="small" color={colors.primary} />
+                              </View>
+                           ) : null}
+                           <View style={{ height: 80 }} />
+                        </>
+                     }
+                  />
                </>
             )}
          </View>
@@ -417,6 +464,11 @@ const styles = StyleSheet.create({
       ...typography.h3,
       color: colors.textPrimary,
       marginBottom: spacing.md,
+   },
+   paginationLoader: {
+      paddingVertical: spacing.md,
+      alignItems: "center",
+      justifyContent: "center",
    },
    categoryList: {
       gap: spacing.md,
