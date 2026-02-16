@@ -23,14 +23,14 @@ const ACTIVE_WHEEL_HUB = '#777777';
 const ACTIVE_BAGUETTE = '#F0C870';
 const ACTIVE_LEAF = '#58CC02';
 
-const INACTIVE_FILL = '#FFE066';
-const INACTIVE_SHADOW = '#E8C840';
-const INACTIVE_HIGHLIGHT = '#FFF0A0';
-const INACTIVE_HANDLE = '#E8C840';
-const INACTIVE_WHEEL = '#BBBBBB';
-const INACTIVE_WHEEL_HUB = '#999999';
-const INACTIVE_BAGUETTE = '#F8DCA0';
-const INACTIVE_LEAF = '#8EDD5A';
+const INACTIVE_FILL = '#B0B0B0';
+const INACTIVE_SHADOW = '#8A8A8A';
+const INACTIVE_HIGHLIGHT = '#C8C8C8';
+const INACTIVE_HANDLE = '#8A8A8A';
+const INACTIVE_WHEEL = '#999999';
+const INACTIVE_WHEEL_HUB = '#777777';
+const INACTIVE_BAGUETTE = '#C0C0C0';
+const INACTIVE_LEAF = '#A0A0A0';
 
 export function GroceriesIcon({ size, focused }: TabIconProps) {
   const scale = useSharedValue(1);
@@ -149,7 +149,7 @@ export function GroceriesIcon({ size, focused }: TabIconProps) {
         />
 
         {/* Apple (small circle near top-left) */}
-        <Circle cx={12} cy={10} r={2.2} fill="#FF4B4B" />
+        <Circle cx={12} cy={10} r={2.2} fill={focused ? '#FF4B4B' : '#B0B0B0'} />
         {/* Apple leaf */}
         <Path
           d="M12 8L13.5 6.5"

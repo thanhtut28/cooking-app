@@ -1,71 +1,80 @@
 import { type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
-import { colors } from "@/constants/colors";
-import { borderRadius, spacing } from "@/constants/spacing";
-import { typography } from "@/constants/typography";
+import { colors } from "../../constants/colors";
+import { spacing } from "../../constants/spacing";
+import { typography } from "../../constants/typography";
 
-type BadgeVariant =
-  | "imported"
-  | "ai-generated"
-  | "easy"
-  | "medium"
-  | "hard"
-  | "xp"
-  | "coming-soon";
+function BadgeGlossOverlay() {
+   return (
+      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 30" preserveAspectRatio="none">
+            <Path d="M0 0 Q 50 10 100 0 Z" fill="white" opacity={0.2} />
+         </Svg>
+      </View>
+   );
+}
 
-const VARIANT_STYLES: Record<
-  BadgeVariant,
-  { bg: string; text: string; opacity: number }
-> = {
-  imported: { bg: colors.blue, text: colors.blueDark, opacity: 0.15 },
-  "ai-generated": { bg: colors.gold, text: colors.goldDark, opacity: 0.15 },
-  easy: { bg: colors.green, text: colors.greenDark, opacity: 0.15 },
-  medium: { bg: colors.gold, text: colors.goldDark, opacity: 0.15 },
-  hard: { bg: colors.red, text: colors.redDark, opacity: 0.15 },
-  xp: { bg: colors.gold, text: colors.textInverse, opacity: 1 },
-  "coming-soon": { bg: colors.border, text: colors.textSecondary, opacity: 1 },
+type BadgeVariant = "imported" | "ai-generated" | "easy" | "medium" | "hard" | "xp" | "coming-soon";
+
+const VARIANT_STYLES: Record<BadgeVariant, { bg: string; ledge: string; text: string }> = {
+   imported: { bg: colors.blue, ledge: colors.blueDark, text: "white" },
+   "ai-generated": { bg: colors.gold, ledge: colors.goldDark, text: "white" },
+   easy: { bg: colors.green, ledge: colors.greenDark, text: "white" },
+   medium: { bg: colors.gold, ledge: colors.goldDark, text: "white" },
+   hard: { bg: colors.red, ledge: colors.redDark, text: "white" },
+   xp: { bg: colors.gold, ledge: colors.goldDark, text: "white" },
+   "coming-soon": { bg: colors.border, ledge: "#999999", text: "white" },
 };
 
 interface BadgeProps {
-  label: string;
-  variant: BadgeVariant;
-  icon?: ReactNode;
+   label: string;
+   variant: BadgeVariant;
+   icon?: ReactNode;
 }
 
 export function Badge({ label, variant, icon }: BadgeProps) {
-  const style = VARIANT_STYLES[variant];
-  const isOpaque = style.opacity === 1;
+   const style = VARIANT_STYLES[variant];
 
-  return (
-    <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: isOpaque
-            ? style.bg
-            : `${style.bg}${Math.round(style.opacity * 255)
-                .toString(16)
-                .padStart(2, "0")}`,
-        },
-      ]}
-    >
-      {icon}
-      <Text style={[styles.label, { color: style.text }]}>{label}</Text>
-    </View>
-  );
+   return (
+      <View style={styles.badgeWrapper}>
+         <View style={[styles.ledge, { backgroundColor: style.ledge }]} />
+         <View style={[styles.badge, { backgroundColor: style.bg }]}>
+            <BadgeGlossOverlay />
+            {icon}
+            <Text style={[styles.label, { color: style.text }]}>{label}</Text>
+         </View>
+      </View>
+   );
 }
 
 const styles = StyleSheet.create({
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-  },
-  label: {
-    ...typography.label,
-  },
+   badgeWrapper: {
+      height: 22,
+      justifyContent: "flex-end",
+   },
+   ledge: {
+      position: "absolute",
+      bottom: -1.5,
+      left: 0,
+      right: 0,
+      height: 18,
+      borderRadius: 6,
+   },
+   badge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: spacing.sm,
+      height: 18,
+      borderRadius: 6,
+      overflow: "hidden",
+   },
+   label: {
+      ...typography.label,
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.2,
+   },
 });

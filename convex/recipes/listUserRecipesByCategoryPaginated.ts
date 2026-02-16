@@ -3,6 +3,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "../_generated/dataModel";
 import { query } from "../_generated/server";
+import { requireAppUserId } from "../backend/auth";
 import { recipeDocumentValidator } from "../backend/validators";
 
 const recipeCategoryFilterValidator = v.union(
@@ -58,13 +59,13 @@ function matchesFilter(
 
 export const listUserRecipesByCategoryPaginated = query({
   args: {
-    userId: v.id("users"),
     filter: recipeCategoryFilterValidator,
     value: v.optional(v.string()),
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(recipeDocumentValidator),
   handler: async (ctx, args) => {
+    const userId = await requireAppUserId(ctx);
     const filter = args.filter;
     const targetItems = Math.max(1, Math.floor(args.paginationOpts.numItems));
     const page: Doc<"recipes">[] = [];
@@ -110,7 +111,7 @@ export const listUserRecipesByCategoryPaginated = query({
 
       const userCookbooks = await ctx.db
         .query("cookbooks")
-        .withIndex("by_user", (q) => q.eq("userId", args.userId))
+        .withIndex("by_user", (q) => q.eq("userId", userId))
         .collect();
 
       const cookbook = userCookbooks.find(
@@ -138,7 +139,7 @@ export const listUserRecipesByCategoryPaginated = query({
     while (page.length < targetItems && !isDone && readPasses < maxReadPasses) {
       const batch = await ctx.db
         .query("recipes")
-        .withIndex("by_user", (q) => q.eq("createdBy", args.userId))
+        .withIndex("by_user", (q) => q.eq("createdBy", userId))
         .order("desc")
         .paginate({
           ...args.paginationOpts,

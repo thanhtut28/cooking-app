@@ -20,12 +20,12 @@ const ACTIVE_HIGHLIGHT = '#FFB0A0';
 const ACTIVE_SPINE = '#D45A48';
 const ACTIVE_PAGES = '#FFFFFF';
 const ACTIVE_RIBBON = '#FFC800';
-const INACTIVE_FILL = '#FFB09F';
-const INACTIVE_SHADOW = '#E08878';
-const INACTIVE_HIGHLIGHT = '#FFD0C0';
-const INACTIVE_SPINE = '#E08878';
-const INACTIVE_PAGES = '#FFFFFF';
-const INACTIVE_RIBBON = '#FFE066';
+const INACTIVE_FILL = '#B0B0B0';
+const INACTIVE_SHADOW = '#8A8A8A';
+const INACTIVE_HIGHLIGHT = '#C8C8C8';
+const INACTIVE_SPINE = '#8A8A8A';
+const INACTIVE_PAGES = '#E8E8E8';
+const INACTIVE_RIBBON = '#C8C8C8';
 
 export function CookbookIcon({ size, focused }: TabIconProps) {
   const scale = useSharedValue(1);

@@ -22,11 +22,11 @@ const ACTIVE_SHADOW = '#A855E0';
 const ACTIVE_TOQUE = '#FFFFFF';
 const ACTIVE_EAR_INNER = '#E8A8FF';
 const ACTIVE_EYES = '#2B2B2B';
-const INACTIVE_FACE = '#DDA8FF';
-const INACTIVE_SHADOW = '#C080E8';
-const INACTIVE_TOQUE = '#FFFFFF';
-const INACTIVE_EAR_INNER = '#F0C8FF';
-const INACTIVE_EYES = '#666666';
+const INACTIVE_FACE = '#B0B0B0';
+const INACTIVE_SHADOW = '#8A8A8A';
+const INACTIVE_TOQUE = '#E0E0E0';
+const INACTIVE_EAR_INNER = '#C8C8C8';
+const INACTIVE_EYES = '#777777';
 
 export function MyChefIcon({ size, focused }: TabIconProps) {
   const scale = useSharedValue(1);

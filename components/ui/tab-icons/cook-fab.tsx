@@ -21,19 +21,26 @@ const ACTIVE_SHADOW = '#7888A0';
 const ACTIVE_INNER = '#98A8B8';
 const ACTIVE_HIGHLIGHT = '#E8EEF4';
 const ACTIVE_HANDLE = '#8B6B4A';
-const INACTIVE_RIM = '#DDE2EA';
-const INACTIVE_BOWL = '#C4CCD6';
-const INACTIVE_SHADOW = '#98A4B0';
-const INACTIVE_INNER = '#ACB8C4';
-const INACTIVE_HIGHLIGHT = '#EEF2F6';
-const INACTIVE_HANDLE = '#A88A6A';
+const INACTIVE_RIM = '#C8C8C8';
+const INACTIVE_BOWL = '#B0B0B0';
+const INACTIVE_SHADOW = '#8A8A8A';
+const INACTIVE_INNER = '#A0A0A0';
+const INACTIVE_HIGHLIGHT = '#D8D8D8';
+const INACTIVE_HANDLE = '#999999';
 
-// Food
+// Food (active)
 const EGG_WHITE = '#FFFFFF';
 const EGG_YOLK = '#FFC800';
 const BROCCOLI = '#58CC02';
 const BROCCOLI_LIGHT = '#8ADD40';
 const CARROT = '#FF6B35';
+
+// Food (inactive)
+const EGG_WHITE_INACTIVE = '#E0E0E0';
+const EGG_YOLK_INACTIVE = '#C0C0C0';
+const BROCCOLI_INACTIVE = '#A8A8A8';
+const BROCCOLI_LIGHT_INACTIVE = '#B8B8B8';
+const CARROT_INACTIVE = '#B0B0B0';
 
 export function CookIcon({ size, focused }: TabIconProps) {
   const scale = useSharedValue(1);
@@ -134,16 +141,16 @@ export function CookIcon({ size, focused }: TabIconProps) {
         />
 
         {/* Egg white */}
-        <Circle cx={12} cy={15} r={2.8} fill={EGG_WHITE} />
+        <Circle cx={12} cy={15} r={2.8} fill={focused ? EGG_WHITE : EGG_WHITE_INACTIVE} />
         {/* Egg yolk */}
-        <Circle cx={12} cy={15} r={1.3} fill={EGG_YOLK} />
+        <Circle cx={12} cy={15} r={1.3} fill={focused ? EGG_YOLK : EGG_YOLK_INACTIVE} />
 
         {/* Broccoli cluster */}
-        <Circle cx={20} cy={13.5} r={1.8} fill={BROCCOLI} />
-        <Circle cx={18.5} cy={13} r={1.1} fill={BROCCOLI_LIGHT} />
+        <Circle cx={20} cy={13.5} r={1.8} fill={focused ? BROCCOLI : BROCCOLI_INACTIVE} />
+        <Circle cx={18.5} cy={13} r={1.1} fill={focused ? BROCCOLI_LIGHT : BROCCOLI_LIGHT_INACTIVE} />
 
         {/* Carrot slice */}
-        <Circle cx={17} cy={17} r={1.3} fill={CARROT} />
+        <Circle cx={17} cy={17} r={1.3} fill={focused ? CARROT : CARROT_INACTIVE} />
       </Svg>
     </Animated.View>
   );

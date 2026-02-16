@@ -1,8 +1,8 @@
+import { useIsFocused } from "@react-navigation/native";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
    ActivityIndicator,
    FlatList,
@@ -30,10 +30,10 @@ import { CategoryCard } from "@/components/cookbook/category-card";
 import {
    AllRecipesIcon,
    CollectionIcon,
-   CuisineIcon,
    QuickMealIcon,
 } from "@/components/cookbook/cookbook-icons";
 import { Button } from "@/components/ui/button";
+import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
@@ -98,15 +98,54 @@ function HeaderAddButton({ onPress }: { onPress: () => void }) {
    );
 }
 
-function renderCategoryIcon(icon: SmartCategory["icon"], color: string) {
-   switch (icon) {
+function renderCategoryIcon(category: SmartCategory) {
+   switch (category.icon) {
       case "all":
-         return <AllRecipesIcon size={28} color={color} />;
+         return <AllRecipesIcon size={28} color={category.color} />;
       case "quick":
-         return <QuickMealIcon size={28} color={color} />;
+         return <QuickMealIcon size={28} color={category.color} />;
       case "cuisine":
-         return <CuisineIcon size={28} color={color} />;
+         return <CuisineFlagIcon countryCode={category.cuisineCountryCode} size={28} />;
    }
+}
+
+function EmptyCookbookButton({ onPress }: { onPress: () => void }) {
+   const translateY = useSharedValue(0);
+
+   const animatedStyle = useAnimatedStyle(() => ({
+      transform: [{ translateY: translateY.value }],
+   }));
+
+   const handlePressIn = () => {
+      translateY.value = withTiming(6, { duration: 60 });
+      if (Platform.OS === "ios") {
+         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+   };
+
+   const handlePressOut = () => {
+      translateY.value = withTiming(0, { duration: 120 });
+   };
+
+   return (
+      <Pressable
+         onPress={onPress}
+         onPressIn={handlePressIn}
+         onPressOut={handlePressOut}
+         style={styles.emptyButtonWrapper}
+      >
+         <View style={styles.emptyButtonLedge} />
+         <Animated.View style={[styles.emptyButtonBody, animatedStyle]}>
+            <HeaderGlossOverlay />
+            <View style={styles.emptyButtonContent}>
+               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                  <Path d="M12 5v14M5 12h14" stroke="white" strokeWidth={4} strokeLinecap="round" />
+               </Svg>
+               <Text style={styles.emptyButtonLabel}>Import a Recipe</Text>
+            </View>
+         </Animated.View>
+      </Pressable>
+   );
 }
 
 export default function CookbookScreen() {
@@ -163,7 +202,7 @@ export default function CookbookScreen() {
 
    const recipes = useQuery(
       api.recipes.listUserRecipes.listUserRecipes,
-      userStatus === "ready" && userId ? { userId } : "skip",
+      userStatus === "ready" && userId ? {} : "skip",
    );
 
    const {
@@ -172,16 +211,13 @@ export default function CookbookScreen() {
       loadMore: loadMoreCookbooks,
    } = usePaginatedQuery(
       api.cookbooks.listUserCookbooksPaginated.listUserCookbooksPaginated,
-      userStatus === "ready" && userId ? { userId } : "skip",
+      userStatus === "ready" && userId ? {} : "skip",
       { initialNumItems: 12 },
    );
 
    const smartCategories = useMemo(() => buildSmartCategories(recipes ?? []), [recipes]);
 
-   const userCollections = useMemo(
-      () => buildUserCollections(cookbookResults),
-      [cookbookResults],
-   );
+   const userCollections = useMemo(() => buildUserCollections(cookbookResults), [cookbookResults]);
 
    const isCookbooksInitialLoading = cookbookPaginationStatus === "LoadingFirstPage";
    const isCookbooksLoadingMore = cookbookPaginationStatus === "LoadingMore";
@@ -198,42 +234,44 @@ export default function CookbookScreen() {
       router.push("/recipe/import");
    }
 
-   function navigateToCategory(filter: string, value?: string) {
-      const params: Record<string, string> = { filter };
-      if (value) {
-         params.value = value;
-      }
+   const navigateToCategory = useCallback(
+      (filter: string, value?: string, title?: string) => {
+         const params: Record<string, string> = { filter };
+         if (value) {
+            params.value = value;
+         }
+         if (title) {
+            params.title = title;
+         }
 
-      router.push({ pathname: "/cookbook/category", params });
-   }
+         router.push({ pathname: "/cookbook/category", params });
+      },
+      [router],
+   );
 
-   function handleLoadMoreCookbooks() {
+   const handleLoadMoreCookbooks = useCallback(() => {
       if (canLoadMoreCookbooks) {
          loadMoreCookbooks(12);
       }
-   }
+   }, [canLoadMoreCookbooks, loadMoreCookbooks]);
 
-   function renderCollectionItem({
-      item,
-      index,
-   }: {
-      item: UserCollectionCategory;
-      index: number;
-   }) {
-      return (
-         <CategoryCard
-            key={item.key}
-            label={item.name}
-            subtitle={`${item.count} ${item.count === 1 ? "recipe" : "recipes"}`}
-            icon={<CollectionIcon size={28} color={item.color} />}
-            recipeCount={item.count}
-            color={item.color}
-            colorDark={item.colorDark}
-            onPress={() => navigateToCategory("collection", String(item.id))}
-            enterDelay={80 + (smartCategories.length + index) * 60}
-         />
-      );
-   }
+   const renderCollectionItem = useCallback(
+      ({ item, index }: { item: UserCollectionCategory; index: number }) => {
+         return (
+            <CategoryCard
+               label={item.name}
+               subtitle={`${item.count} ${item.count === 1 ? "recipe" : "recipes"}`}
+               icon={<CollectionIcon size={28} color={item.color} />}
+               recipeCount={item.count}
+               color={item.color}
+               colorDark={item.colorDark}
+               onPress={() => navigateToCategory("collection", String(item.id), item.name)}
+               enterDelay={80 + (smartCategories.length + index) * 60}
+            />
+         );
+      },
+      [navigateToCategory, smartCategories.length],
+   );
 
    return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -273,14 +311,13 @@ export default function CookbookScreen() {
                </View>
             ) : isEmpty ? (
                <View style={styles.emptyState}>
-                  <Image
-                     source={require("@/images/mascots/cookbook-banner.png")}
-                     style={styles.emptyImage}
-                     resizeMode="contain"
-                  />
-                  <Text style={styles.emptyText}>Your cookbook is empty!</Text>
-                  <Text style={styles.emptySubtext}>Import your first recipe to get started.</Text>
-                  <Button title="Import a Recipe" onPress={navigateToImport} />
+                  <View style={styles.emptyTextContainer}>
+                     <Text style={styles.emptyTitle}>Your Cookbook is Empty</Text>
+                     <Text style={styles.emptyDescription}>
+                        Import your first recipe to start your culinary collection!
+                     </Text>
+                  </View>
+                  <EmptyCookbookButton onPress={navigateToImport} />
                </View>
             ) : (
                <>
@@ -305,12 +342,16 @@ export default function CookbookScreen() {
                                     key={category.key}
                                     label={category.label}
                                     subtitle={category.subtitle}
-                                    icon={renderCategoryIcon(category.icon, category.color)}
+                                    icon={renderCategoryIcon(category)}
                                     recipeCount={category.count}
                                     color={category.color}
                                     colorDark={category.colorDark}
                                     onPress={() =>
-                                       navigateToCategory(category.filter, category.value)
+                                       navigateToCategory(
+                                          category.filter,
+                                          category.value,
+                                          category.label,
+                                       )
                                     }
                                     enterDelay={80 + index * 60}
                                  />
@@ -504,20 +545,62 @@ const styles = StyleSheet.create({
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: spacing.xxl,
-      gap: spacing.md,
+      paddingBottom: 60,
+      gap: spacing.xl,
    },
-   emptyImage: {
-      width: 120,
-      height: 120,
+   emptyTextContainer: {
+      alignItems: "center",
+      gap: spacing.xs,
    },
-   emptyText: {
+   emptyTitle: {
       ...typography.h3,
       color: colors.textPrimary,
+      fontSize: 24,
       textAlign: "center",
    },
-   emptySubtext: {
+   emptyDescription: {
       ...typography.body,
       color: colors.textSecondary,
       textAlign: "center",
+      opacity: 0.7,
+      lineHeight: 20,
+   },
+   emptyButtonWrapper: {
+      width: 200,
+      height: 56,
+   },
+   emptyButtonLedge: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      height: 50,
+      borderRadius: 16,
+      backgroundColor: colors.primaryDark,
+   },
+   emptyButtonBody: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 50,
+      borderRadius: 16,
+      backgroundColor: colors.primary,
+      overflow: "hidden",
+      borderWidth: 1.5,
+      borderColor: "rgba(255, 255, 255, 0.25)",
+   },
+   emptyButtonContent: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+   },
+   emptyButtonLabel: {
+      ...typography.bodyBold,
+      color: "white",
+      fontSize: 16,
+      letterSpacing: -0.2,
    },
 });

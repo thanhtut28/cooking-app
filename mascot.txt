@@ -1,0 +1,33 @@
+Best placements for your mascots (highest impact first):
+
+  1. Cooking flow narrator (top priority)
+
+  - Persistent mini companion near step card/timer.
+  - Speaks guidance, encouragement, warnings, and completion praise.
+
+  2. Cook screen hero
+
+  - Mascot as “mission guide” at top.
+  - Great for directing users to actions: Import, Cookbook, AI, Surprise.
+
+  3. Cookbook header companion
+
+  - Smaller mascot in header, reacting to state:
+      - empty cookbook
+      - new recipes added
+      - collection milestones
+
+  4. State transitions
+
+  - Loading/importing, empty states, error recovery.
+  - Mascot reduces dead time and makes feedback feel alive.
+
+  5. Reward moments
+
+  - Recipe completed, streak gained, XP/level-up, achievement unlock.
+
+  Guideline to keep it clean:
+
+  - Use mascot in decision + feedback + reward moments.
+  - Avoid placing it in dense input/edit screens where it competes with content.
+  - Keep ambient animation subtle; use expressive animation only on events.

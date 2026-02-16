@@ -1,7 +1,7 @@
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { usePaginatedQuery } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import {
    ActivityIndicator,
    FlatList,
@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 import { RecipeCard } from "@/components/recipe/recipe-card";
+import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
@@ -30,6 +31,7 @@ import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import { getCuisineCountryMeta, getCuisineDisplayName } from "@/lib/utils/cuisine-country";
 
 function BackGlossOverlay() {
    return (
@@ -112,7 +114,7 @@ function getCategoryTitle(filter: string, value?: string): string {
       case "difficulty":
          return value ? `${toTitleCase(value)} Recipes` : "By Difficulty";
       case "cuisine":
-         return value ? `${toTitleCase(value)} Cuisine` : "By Cuisine";
+         return value ? `${getCuisineDisplayName(value)} Cuisine` : "By Cuisine";
       case "collection":
          return "Collection";
       default:
@@ -139,10 +141,11 @@ export default function CategoryScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
    const { status: userStatus, userId, errorMessage: userErrorMessage, retry } = useDevUser();
-   const params = useLocalSearchParams<{ filter?: string; value?: string }>();
+   const params = useLocalSearchParams<{ filter?: string; value?: string; title?: string }>();
 
    const filter = parseCategoryFilter(getFirstParam(params.filter));
    const value = getFirstParam(params.value);
+   const customTitle = getFirstParam(params.title);
 
    const {
       results: recipes,
@@ -152,17 +155,11 @@ export default function CategoryScreen() {
       api.recipes.listUserRecipesByCategoryPaginated.listUserRecipesByCategoryPaginated,
       userStatus === "ready" && userId
          ? {
-              userId,
               filter,
               value,
            }
          : "skip",
       { initialNumItems: 16 },
-   );
-
-   const cookbooks = useQuery(
-      api.cookbooks.listUserCookbooks.listUserCookbooks,
-      userStatus === "ready" && userId && filter === "collection" ? { userId } : "skip",
    );
 
    const floatOne = useSharedValue(0);
@@ -197,26 +194,36 @@ export default function CategoryScreen() {
 
    const isLoading =
       userStatus === "loading" ||
-      (userStatus === "ready" &&
-         (isRecipesInitialLoading || (filter === "collection" && cookbooks === undefined)));
+      (userStatus === "ready" && isRecipesInitialLoading);
    const isError = userStatus === "error";
+   const isCuisineCategory = filter === "cuisine";
+   const cuisineMeta = isCuisineCategory ? getCuisineCountryMeta(value) : null;
+   const cuisineTitleLabel = customTitle ?? getCuisineDisplayName(value);
 
-   const title = getCategoryTitle(filter, value);
+   const title = isCuisineCategory
+      ? `${cuisineTitleLabel} Cuisine`
+      : (customTitle ?? getCategoryTitle(filter, value));
 
-   const collectionTitle = useMemo(() => {
-      if (filter !== "collection" || !cookbooks || !value) {
-         return null;
-      }
-
-      const cookbook = cookbooks.find(item => String(item._id) === value);
-      return cookbook ? cookbook.name : null;
-   }, [cookbooks, filter, value]);
-
-   function handleLoadMoreRecipes() {
+   const handleLoadMoreRecipes = useCallback(() => {
       if (canLoadMoreRecipes) {
          loadMoreRecipes(16);
       }
-   }
+   }, [canLoadMoreRecipes, loadMoreRecipes]);
+
+   const renderRecipeItem = useCallback(
+      ({ item }: { item: Doc<"recipes"> }) => (
+         <RecipeCard
+            recipe={item}
+            onPress={() =>
+               router.push({
+                  pathname: "/recipe/[id]",
+                  params: { id: item._id },
+               })
+            }
+         />
+      ),
+      [router],
+   );
 
    return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -230,9 +237,14 @@ export default function CategoryScreen() {
 
          <View style={styles.header}>
             <ChunkyBackButton onPress={() => router.back()} />
-            <Text style={styles.title} numberOfLines={1}>
-               {collectionTitle ?? title}
-            </Text>
+            <View style={styles.titleWrap}>
+               {isCuisineCategory ? (
+                  <CuisineFlagIcon countryCode={cuisineMeta?.countryCode} size={22} />
+               ) : null}
+               <Text style={styles.title} numberOfLines={1}>
+                  {title}
+               </Text>
+            </View>
             <View style={{ width: 90 }} />
          </View>
 
@@ -260,22 +272,16 @@ export default function CategoryScreen() {
             <FlatList
                key="category-recipe-list"
                data={recipes}
-               keyExtractor={item => item._id}
+               keyExtractor={item => String(item._id)}
                numColumns={1}
+               initialNumToRender={8}
+               maxToRenderPerBatch={8}
+               windowSize={7}
+               removeClippedSubviews
                contentContainerStyle={styles.list}
                onEndReachedThreshold={0.45}
                onEndReached={handleLoadMoreRecipes}
-               renderItem={({ item }: { item: Doc<"recipes"> }) => (
-                  <RecipeCard
-                     recipe={item}
-                     onPress={() =>
-                        router.push({
-                           pathname: "/recipe/[id]",
-                           params: { id: item._id },
-                        })
-                     }
-                  />
-               )}
+               renderItem={renderRecipeItem}
                ListFooterComponent={
                   isRecipesLoadingMore ? (
                      <View style={styles.paginationLoader}>
@@ -309,6 +315,12 @@ const styles = StyleSheet.create({
       paddingHorizontal: spacing.xl,
       paddingVertical: spacing.md,
       zIndex: 100,
+   },
+   titleWrap: {
+      maxWidth: "62%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
    },
    title: {
       ...typography.h2,

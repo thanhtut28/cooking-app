@@ -109,9 +109,7 @@ export function CategoryCard({
 
    return (
       <Animated.View
-         entering={FadeInUp.delay(enterDelay)
-            .duration(300)
-            .easing(Easing.out(Easing.cubic))}
+         entering={FadeInUp.delay(enterDelay).duration(300).easing(Easing.out(Easing.cubic))}
       >
          <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
             <View style={styles.cardWrapper}>
@@ -179,7 +177,7 @@ const styles = StyleSheet.create({
    },
    textSection: {
       flex: 1,
-      gap: 0,
+      gap: 1,
    },
    label: {
       ...typography.bodyBold,

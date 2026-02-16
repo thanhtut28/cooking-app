@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 
 export default defineSchema({
   users: defineTable({
+    authSubject: v.optional(v.string()),
     name: v.string(),
     email: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
@@ -17,7 +18,9 @@ export default defineSchema({
     xp: v.number(),
     level: v.number(),
     onboardingCompleted: v.boolean(),
-  }).index('by_email', ['email']),
+  })
+    .index('by_email', ['email'])
+    .index('by_auth_subject', ['authSubject']),
 
   recipes: defineTable({
     title: v.string(),
@@ -27,6 +30,28 @@ export default defineSchema({
         name: v.string(),
         quantity: v.string(),
         unit: v.optional(v.string()),
+        normalizedName: v.optional(v.string()),
+        iconKey: v.optional(v.string()),
+        section: v.optional(
+          v.union(
+            v.literal('produce'),
+            v.literal('dairy'),
+            v.literal('meat'),
+            v.literal('pantry'),
+            v.literal('frozen'),
+            v.literal('bakery'),
+            v.literal('other')
+          )
+        ),
+        classificationConfidence: v.optional(v.number()),
+        classificationSource: v.optional(
+          v.union(
+            v.literal('exact'),
+            v.literal('alias'),
+            v.literal('token'),
+            v.literal('fallback')
+          )
+        ),
       })
     ),
     steps: v.array(
@@ -37,6 +62,7 @@ export default defineSchema({
     ),
     cookTimeMinutes: v.number(),
     servings: v.number(),
+    preferredServings: v.optional(v.number()),
     difficulty: v.union(
       v.literal('easy'),
       v.literal('medium'),
@@ -44,6 +70,29 @@ export default defineSchema({
     ),
     cuisineType: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    nutrition: v.optional(
+      v.object({
+        version: v.number(),
+        basis: v.literal('per_recipe'),
+        totals: v.object({
+          caloriesKcal: v.number(),
+          proteinG: v.number(),
+          carbsG: v.number(),
+          fatG: v.number(),
+          fiberG: v.number(),
+          sugarG: v.number(),
+          sodiumMg: v.number(),
+        }),
+        confidence: v.number(),
+        confidenceLabel: v.union(
+          v.literal('low'),
+          v.literal('medium'),
+          v.literal('high')
+        ),
+        estimationSource: v.union(v.literal('heuristic'), v.literal('ai')),
+        computedAt: v.number(),
+      })
+    ),
     source: v.union(
       v.literal('ai-generated'),
       v.literal('imported'),
@@ -142,6 +191,24 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_recipe', ['recipeId']),
+
+  active_cooking_timers: defineTable({
+    userId: v.id('users'),
+    recipeId: v.id('recipes'),
+    stepIndex: v.number(),
+    timerStatus: v.union(
+      v.literal('running'),
+      v.literal('paused'),
+      v.literal('idle'),
+      v.literal('completed')
+    ),
+    stepDurationSeconds: v.optional(v.number()),
+    pausedRemainingSeconds: v.optional(v.number()),
+    timerEndAtMs: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_recipe', ['userId', 'recipeId']),
 
   subscriptions: defineTable({
     userId: v.id('users'),

@@ -20,16 +20,29 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TextInput } from "@/components/ui/text-input";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { IngredientIcon } from "@/components/ingredient/ingredient-icon";
+import { QuantityLabel } from "@/components/ingredient/quantity-label";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
 import { isValidUrl } from "@/lib/utils/validate-url";
 import { colors } from "@/constants/colors";
-import { borderRadius, spacing } from "@/constants/spacing";
+import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
+
+interface ParsedRecipeIngredient {
+  name: string;
+  quantity: string;
+  unit?: string;
+  normalizedName?: string;
+  iconKey?: string;
+  section?: "produce" | "dairy" | "meat" | "pantry" | "frozen" | "bakery" | "other";
+  classificationConfidence?: number;
+  classificationSource?: "exact" | "alias" | "token" | "fallback";
+}
 
 interface ParsedRecipe {
   title: string;
   description: string;
-  ingredients: { name: string; quantity: string; unit?: string }[];
+  ingredients: ParsedRecipeIngredient[];
   steps: { instruction: string; durationSeconds?: number }[];
   cookTimeMinutes: number;
   servings: number;
@@ -86,7 +99,7 @@ const LOADING_MESSAGES = [
 export default function ImportRecipeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const userId = useDevUser();
+  const { status: userStatus, userId } = useDevUser();
 
   const importFromUrl = useAction(api.recipes.importFromUrl.importFromUrl);
   const saveRecipe = useMutation(api.recipes.saveRecipe.saveRecipe);
@@ -101,9 +114,14 @@ export default function ImportRecipeScreen() {
   const canImport = isValidUrl(url);
 
   async function handleImport() {
+    const trimmedUrl = url.trim();
+    if (!isValidUrl(trimmedUrl)) {
+      return;
+    }
+
     setScreenState("loading");
     try {
-      const recipe = await importFromUrl({ url: url.trim() });
+      const recipe = await importFromUrl({ url: trimmedUrl });
       setParsedRecipe(recipe);
       setEditedTitle(recipe.title);
       setScreenState("preview");
@@ -118,7 +136,19 @@ export default function ImportRecipeScreen() {
   }
 
   async function handleSave(startCooking = false) {
-    if (!parsedRecipe || !userId) return;
+    if (!parsedRecipe) {
+      return;
+    }
+
+    if (userStatus !== "ready" || !userId) {
+      setErrorMessage(
+        userStatus === "error"
+          ? "Unable to set up your user. Please try again."
+          : "User setup is still loading. Please try again."
+      );
+      setScreenState("error");
+      return;
+    }
     setSaving(true);
     try {
       const recipeId = await saveRecipe({
@@ -132,7 +162,6 @@ export default function ImportRecipeScreen() {
         cuisineType: parsedRecipe.cuisineType,
         imageUrl: parsedRecipe.imageUrl,
         sourceUrl: parsedRecipe.sourceUrl,
-        createdBy: userId,
       });
       router.replace({
         pathname: "/recipe/[id]",
@@ -161,11 +190,15 @@ export default function ImportRecipeScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.bgAccent} />
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backButton}>
             <ChevronLeft />
           </Pressable>
-          <Text style={styles.headerTitle}>Import Recipe</Text>
+          <View style={styles.headerText}>
+            <Text style={styles.headerTitle}>Import Recipe</Text>
+            <Text style={styles.headerSubtitle}>Paste any recipe page URL</Text>
+          </View>
           <View style={styles.backButton} />
         </View>
 
@@ -248,6 +281,43 @@ export default function ImportRecipeScreen() {
                     {parsedRecipe.cookTimeMinutes} min
                   </Text>
                 </View>
+
+                <View style={styles.previewIngredientList}>
+                  <Text style={styles.previewSectionTitle}>Detected ingredients</Text>
+                  {parsedRecipe.ingredients.slice(0, 8).map((ingredient, index) => {
+                    const quantityLabel = [ingredient.quantity, ingredient.unit]
+                      .filter(Boolean)
+                      .join(" ");
+                    const shouldShowEstimate =
+                      ingredient.classificationConfidence !== undefined &&
+                      ingredient.classificationConfidence < 0.55;
+
+                    return (
+                      <View key={`${ingredient.name}-${index}`} style={styles.previewIngredientRow}>
+                        <IngredientIcon
+                          iconKey={ingredient.iconKey}
+                          ingredientName={ingredient.name}
+                          size={18}
+                        />
+                        <QuantityLabel
+                          quantityUnitLabel={quantityLabel}
+                          ingredientName={ingredient.name}
+                          textStyle={styles.previewIngredientText}
+                          fractionTextStyle={styles.previewIngredientFractionText}
+                          numberOfLines={1}
+                        />
+                        {shouldShowEstimate ? (
+                          <Text style={styles.estimateTag}>Est.</Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                  {parsedRecipe.ingredients.length > 8 ? (
+                    <Text style={styles.moreIngredientsText}>
+                      +{parsedRecipe.ingredients.length - 8} more ingredients
+                    </Text>
+                  ) : null}
+                </View>
               </Card>
 
               <View style={styles.ctaSection}>
@@ -255,13 +325,14 @@ export default function ImportRecipeScreen() {
                   title="Save to Cookbook"
                   onPress={() => handleSave(false)}
                   loading={saving}
+                  disabled={userStatus !== "ready"}
                 />
                 <Button
                   title="Cook Now"
                   onPress={() => handleSave(true)}
                   variant="secondary"
                   color={colors.coral}
-                  disabled={saving}
+                  disabled={saving || userStatus !== "ready"}
                 />
               </View>
             </Animated.View>
@@ -280,6 +351,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  bgAccent: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    top: -120,
+    right: -70,
+    backgroundColor: `${colors.blue}12`,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -295,9 +375,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  headerText: {
+    alignItems: "center",
+    gap: spacing.xxs,
+  },
   headerTitle: {
     ...typography.h2,
     color: colors.textPrimary,
+  },
+  headerSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
   },
   content: {
     padding: spacing.xl,
@@ -343,6 +431,42 @@ const styles = StyleSheet.create({
   statDot: {
     ...typography.caption,
     color: colors.border,
+  },
+  previewIngredientList: {
+    gap: spacing.sm,
+  },
+  previewSectionTitle: {
+    ...typography.bodyBold,
+    color: colors.textPrimary,
+  },
+  previewIngredientRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+  },
+  previewIngredientText: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  previewIngredientFractionText: {
+    fontSize: 10,
+    lineHeight: 14,
+  },
+  estimateTag: {
+    ...typography.label,
+    color: colors.textSecondary,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  moreIngredientsText: {
+    ...typography.label,
+    color: colors.textSecondary,
+    marginLeft: 28,
   },
   ctaSection: {
     gap: spacing.md,

@@ -17,9 +17,9 @@ interface TabIconProps {
 const ACTIVE_FILL = '#FF4B4B';
 const ACTIVE_SHADOW = '#CC2222';
 const ACTIVE_HIGHLIGHT = '#FF8080';
-const INACTIVE_FILL = '#FF9090';
-const INACTIVE_SHADOW = '#E06868';
-const INACTIVE_HIGHLIGHT = '#FFB8B8';
+const INACTIVE_FILL = '#B0B0B0';
+const INACTIVE_SHADOW = '#8A8A8A';
+const INACTIVE_HIGHLIGHT = '#C8C8C8';
 
 export function HomeIcon({ size, focused }: TabIconProps) {
   const scale = useSharedValue(1);

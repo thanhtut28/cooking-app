@@ -1,4 +1,4 @@
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Animated, {
@@ -43,18 +43,21 @@ function TabItem({
   onLongPress: () => void;
 }) {
   const tabConfig = TAB_ICONS[routeName];
-  if (!tabConfig) return null;
-
   const scale = useSharedValue(1);
-  const IconComponent = tabConfig.icon;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
+  if (!tabConfig) {
+    return null;
+  }
+
+  const IconComponent = tabConfig.icon;
+
   const handlePressIn = () => {
     scale.value = withSpring(0.9, { damping: 20, stiffness: 300, overshootClamping: true });
-    if (process.env.EXPO_OS === 'ios') {
+    if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
@@ -73,11 +76,6 @@ function TabItem({
       <Animated.View
         style={[
           styles.tabContent,
-          focused && {
-            backgroundColor: `${tabConfig.color}18`,
-            borderColor: `${tabConfig.color}50`,
-            borderWidth: 2,
-          },
           animatedStyle,
         ]}>
         <IconComponent
@@ -90,7 +88,7 @@ function TabItem({
   );
 }
 
-export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 8);
 
