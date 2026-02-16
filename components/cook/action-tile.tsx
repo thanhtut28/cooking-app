@@ -2,126 +2,89 @@ import * as Haptics from "expo-haptics";
 import { type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
+   Easing,
    FadeInUp,
    useAnimatedStyle,
    useSharedValue,
    withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, Path, Pattern, Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 
 const SHADOW_DEPTH = 6;
-const BUTTON_HEIGHT = 70;
+const CARD_HEIGHT = 74;
 const BORDER_RADIUS = 22;
 
-/**
- * "Lively Texture" - A denser, more handcrafted-feeling background.
- * Uses a tight pattern with organic variations and a small uneven "splat".
- */
-function PatternOverlay({ opacity = 0.08 }: { opacity?: number }) {
-   return (
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-         <Svg
-            style={StyleSheet.absoluteFill}
-            viewBox="0 0 100 100"
-            preserveAspectRatio="xMidYMid slice"
-         >
-            <Defs>
-               <Pattern id="livelyGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                  {/* Denser grid of soft dots */}
-                  <Circle cx="4" cy="4" r="1.1" fill="white" opacity={opacity} />
-                  <Circle cx="14" cy="14" r="0.9" fill="white" opacity={opacity * 0.7} />
-
-                  {/* The "Small Uneven Shape" - a tiny organic splodge */}
-                  <Path
-                     d="M18,4 Q20,2 22,5 Q21,8 18,7 Z"
-                     fill="white"
-                     opacity={opacity * 0.5}
-                     transform="rotate(15, 20, 5)"
-                  />
-               </Pattern>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#livelyGrid)" transform="rotate(-10)" />
-
-            {/* Broad organic movement */}
-            <Path
-               d="M-10,110 Q50,90 110,110"
-               stroke="white"
-               strokeWidth="20"
-               fill="none"
-               opacity={opacity * 0.15}
-            />
-         </Svg>
-      </View>
-   );
-}
-
-/**
- * "Premium Gloss" - Clean diagonal bands without the rim border.
- */
 function GlossOverlay() {
    return (
       <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 400 70" preserveAspectRatio="none">
-            {/* Soft base gloss bands */}
-            <Path d="M-40,70 L60,70 L140,0 L40,0 Z" fill="white" opacity={0.14} />
-            <Path d="M110,70 L160,70 L240,0 L190,0 Z" fill="white" opacity={0.09} />
-            <Path d="M280,70 L380,70 L460,0 L360,0 Z" fill="white" opacity={0.12} />
+         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 400 74" preserveAspectRatio="none">
+            {/* Soft Top Curved Highlight */}
+            <Path d="M0 0 Q 200 60 400 0 Z" fill="white" opacity={0.06} />
+
+            {/* Shadow Shapes - Deepening the Gloss */}
+            <Path d="M40 74 L100 74 L180 0 L120 0 Z" fill="black" opacity={0.04} />
+            <Path d="M220 74 L260 74 L320 0 L280 0 Z" fill="black" opacity={0.03} />
+
+            {/* Dynamic Reflection Highlights */}
+            <Path d="M-60 74 L40 74 L140 0 L40 0 Z" fill="white" opacity={0.08} />
+            <Path d="M120 74 L160 74 L250 0 L210 0 Z" fill="white" opacity={0.05} />
+            <Path d="M290 74 L370 74 L440 0 L360 0 Z" fill="white" opacity={0.07} />
+
+            {/* Sharp Secondary Top Rim */}
+            <Path d="M0 0 L 400 0 L 400 2 L 0 2 Z" fill="white" opacity={0.15} />
          </Svg>
       </View>
    );
 }
 
-/**
- * Premium sparkle emblem for the corner.
- */
-function SparkleEmblem() {
+function LockedBadge() {
    return (
-      <View style={styles.sparkleContainer} pointerEvents="none">
-         <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-            {/* External glow */}
-            <Circle cx="12" cy="12" r="8" fill="white" opacity={0.1} />
-            {/* Core spark */}
+      <View style={styles.lockedBadge}>
+         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
             <Path
-               d="M12 4L13.2 10.8L20 12L13.2 13.2L12 20L10.8 13.2L4 12L10.8 10.8L12 4Z"
-               fill="white"
-               opacity={0.8}
+               d="M12 17V14M7 10V8C7 5.24 9.24 3 12 3C14.76 3 17 5.24 17 8V10M7 10H17C18.1 10 19 10.9 19 12V18C19 19.1 18.1 20 17 20H7C5.9 20 5 19.1 5 18V12C5 10.9 5.9 10 7 10Z"
+               stroke="white"
+               strokeWidth={2.5}
+               strokeLinecap="round"
+               strokeLinejoin="round"
             />
-            <Circle cx="12" cy="12" r="2" fill="white" />
          </Svg>
+         <Text style={styles.lockedText}>LOCKED</Text>
       </View>
    );
 }
 
-interface BoldActionButtonProps {
+interface QuestCardProps {
    label: string;
    icon: ReactNode;
    color: string;
    colorDark: string;
+   status?: "READY" | "LOCKED" | "NEW";
    onPress?: () => void;
    enterDelay: number;
 }
 
-/**
- * Duolingo-style bold 3D button with separate shadow layer.
- */
-export function BoldActionButton({
+export function QuestCard({
    label,
    icon,
    color,
    colorDark,
+   status = "READY",
    onPress,
    enterDelay,
-}: BoldActionButtonProps) {
+}: QuestCardProps) {
    const translateY = useSharedValue(0);
+   const isLocked = status === "LOCKED";
 
-   const innerStyle = useAnimatedStyle(() => ({
+   const cardMoveStyle = useAnimatedStyle(() => ({
       transform: [{ translateY: translateY.value }],
    }));
 
    const handlePressIn = () => {
+      if (isLocked) return;
       translateY.value = withTiming(SHADOW_DEPTH, { duration: 60 });
       if (Platform.OS === "ios") {
          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -133,118 +96,124 @@ export function BoldActionButton({
    };
 
    return (
-      <Animated.View entering={FadeInUp.delay(enterDelay).duration(350).springify()}>
+      <Animated.View
+         entering={FadeInUp.delay(enterDelay)
+            .duration(300)
+            .easing(Easing.out(Easing.cubic))}
+      >
          <Pressable
-            onPress={onPress}
+            onPress={!isLocked ? onPress : undefined}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            style={styles.outerContainer}
+            style={styles.cardWrapper}
          >
-            <View style={[styles.shadowLayer, { backgroundColor: colorDark }]} />
-            <Animated.View style={[styles.innerButton, { backgroundColor: color }, innerStyle]}>
-               <PatternOverlay />
+            {/* Colored Ledge using colorDark */}
+            <View style={[styles.ledge, { backgroundColor: isLocked ? "#9E9E9E" : colorDark }]} />
+
+            <Animated.View
+               style={[
+                  styles.card,
+                  { backgroundColor: isLocked ? "#BDBDBD" : color },
+                  cardMoveStyle,
+               ]}
+            >
                <GlossOverlay />
-               <SparkleEmblem />
-               <View style={styles.iconContainer}>{icon}</View>
-               <Text style={styles.boldLabel}>{label}</Text>
+               <View style={styles.rimLight} />
+
+               <View style={styles.iconWell}>{icon}</View>
+
+               <View style={styles.textSection}>
+                  <Text style={styles.label}>{label}</Text>
+               </View>
+
+               {isLocked && <LockedBadge />}
             </Animated.View>
          </Pressable>
       </Animated.View>
    );
 }
 
-interface ComingSoonCardProps {
-   label: string;
-   icon: ReactNode;
-   color: string;
-   colorDark: string;
-   enterDelay: number;
-}
+// Legacy wrappers
 
-/**
- * Colorful coming-soon card with static shadow ledge and gloss overlay.
- */
-export function ComingSoonCard({ label, icon, color, colorDark, enterDelay }: ComingSoonCardProps) {
-   return (
-      <Animated.View entering={FadeInUp.delay(enterDelay).duration(350).springify()}>
-         <View style={styles.outerContainer}>
-            <View style={[styles.shadowLayer, { backgroundColor: colorDark }]} />
-            <View style={[styles.innerButton, { backgroundColor: color }]}>
-               <PatternOverlay opacity={0.04} />
-               <GlossOverlay />
-               <View style={styles.iconContainer}>{icon}</View>
-               <Text style={styles.boldLabel}>{label}</Text>
-               <View style={styles.comingSoonPill}>
-                  <Text style={styles.comingSoonPillText}>LOCKED</Text>
-               </View>
-            </View>
-         </View>
-      </Animated.View>
-   );
+export function ComingSoonCard(props: any) {
+   return <QuestCard {...props} status="LOCKED" />;
 }
 
 const styles = StyleSheet.create({
-   outerContainer: {
-      height: BUTTON_HEIGHT + SHADOW_DEPTH,
+   cardWrapper: {
+      height: CARD_HEIGHT + SHADOW_DEPTH,
+      marginBottom: spacing.sm,
    },
-   shadowLayer: {
+   pressWrapper: {
+      flex: 1,
+      overflow: "visible", // Allow ledge to be seen
+   },
+   ledge: {
       position: "absolute",
-      top: SHADOW_DEPTH,
+      bottom: 0,
       left: 0,
       right: 0,
-      height: BUTTON_HEIGHT,
+      height: CARD_HEIGHT,
       borderRadius: BORDER_RADIUS,
    },
-   innerButton: {
+   card: {
       position: "absolute",
       top: 0,
       left: 0,
       right: 0,
-      height: BUTTON_HEIGHT,
+      height: CARD_HEIGHT,
       borderRadius: BORDER_RADIUS,
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "flex-start",
-      gap: spacing.md,
       paddingHorizontal: spacing.xl,
+      gap: spacing.md,
       overflow: "hidden",
+      borderWidth: 1.5,
+      borderColor: "rgba(255, 255, 255, 0.25)",
    },
-   iconContainer: {
-      width: 60,
-      height: 60,
+   rimLight: {
+      position: "absolute",
+      top: 0,
+      left: BORDER_RADIUS,
+      right: BORDER_RADIUS,
+      height: 1,
+      backgroundColor: "white",
+      opacity: 0.4,
+   },
+   iconWell: {
+      width: 50,
+      height: 50,
       alignItems: "center",
       justifyContent: "center",
    },
-   boldLabel: {
+   textSection: {
+      flex: 1,
+      justifyContent: "center",
+   },
+   label: {
       ...typography.bodyBold,
-      fontSize: 19,
-      fontWeight: "900",
+      fontSize: 20,
       color: "white",
       textTransform: "capitalize",
-      letterSpacing: 0.3,
+      letterSpacing: 0.2,
+      textShadowColor: "rgba(0,0,0,0.15)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
    },
-   sparkleContainer: {
-      position: "absolute",
-      top: 4,
-      right: 8,
-   },
-   comingSoonPill: {
-      backgroundColor: "rgba(0, 0, 0, 0.08)",
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 12,
-      marginLeft: "auto",
-      borderWidth: 1.2,
-      borderColor: "rgba(0, 0, 0, 0.12)",
+   lockedBadge: {
       flexDirection: "row",
       alignItems: "center",
+      backgroundColor: "rgba(0,0,0,0.15)",
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 14,
+      gap: 6,
    },
-   comingSoonPillText: {
+   lockedText: {
       ...typography.label,
+      color: "white",
       fontSize: 10,
-      color: "rgba(0, 0, 0, 0.45)",
-      fontWeight: "800",
+      fontWeight: "900",
       letterSpacing: 0.5,
-      textTransform: "uppercase",
    },
 });
