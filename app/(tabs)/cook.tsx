@@ -1,311 +1,178 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
+import { Image, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Platform } from "react-native";
-import Svg, { Path } from "react-native-svg";
 
-import { Badge } from "@/components/ui/badge";
+import { BoldActionButton, ComingSoonCard } from "@/components/cook/action-tile";
+import {
+   BookFilledIcon,
+   DiceFilledIcon,
+   LinkFilledIcon,
+   WandFilledIcon,
+} from "@/components/cook/cook-icons";
 import { colors } from "@/constants/colors";
-import { borderRadius, spacing } from "@/constants/spacing";
+import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-interface ActionCardProps {
-  title: string;
-  description: string;
-  iconColor: string;
-  icon: React.ReactNode;
-  onPress?: () => void;
-  disabled?: boolean;
-  delay: number;
-}
-
-function ChevronRight() {
-  return (
-    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M9 18l6-6-6-6"
-        stroke={colors.border}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function LinkIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-        stroke={colors.blue}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-        stroke={colors.blue}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function BookOpenIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"
-        stroke={colors.coral}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"
-        stroke={colors.coral}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function SparkleIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-        stroke={colors.gold}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function ShuffleIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"
-        stroke={colors.green}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function WokIcon() {
-  return (
-    <Svg width={64} height={64} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M3 12c0 3.87 4.03 7 9 7s9-3.13 9-7"
-        stroke={colors.coral}
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeOpacity={0.6}
-      />
-      <Path
-        d="M9 8s0-3 3-3 3 3 3 3"
-        stroke={colors.coral}
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeOpacity={0.4}
-      />
-    </Svg>
-  );
-}
-
-function ActionCard({
-  title,
-  description,
-  iconColor,
-  icon,
-  onPress,
-  disabled,
-  delay,
-}: ActionCardProps) {
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <Animated.View entering={FadeInDown.delay(delay).duration(200).springify()}>
-      <AnimatedPressable
-        onPress={() => {
-          if (disabled) return;
-          if (Platform.OS === "ios") {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          }
-          onPress?.();
-        }}
-        onPressIn={() => {
-          if (!disabled) scale.value = withTiming(0.98, { duration: 60 });
-        }}
-        onPressOut={() => {
-          scale.value = withTiming(1, { duration: 100 });
-        }}
-        style={[
-          styles.actionCard,
-          disabled && styles.actionCardDisabled,
-          animatedStyle,
-        ]}
-      >
-        <View
-          style={[
-            styles.iconCircle,
-            { backgroundColor: `${iconColor}26` },
-          ]}
-        >
-          {icon}
-        </View>
-        <View style={styles.actionContent}>
-          <View style={styles.actionTitleRow}>
-            <Text style={styles.actionTitle}>{title}</Text>
-            {disabled && <Badge label="Coming Soon" variant="coming-soon" />}
-          </View>
-          <Text style={styles.actionDescription}>{description}</Text>
-        </View>
-        {!disabled && <ChevronRight />}
-      </AnimatedPressable>
-    </Animated.View>
-  );
-}
-
 export default function CookScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+   const router = useRouter();
+   const insets = useSafeAreaInsets();
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.hero}>
-        <WokIcon />
-        <Text style={styles.heroTitle}>What's cooking?</Text>
-        <Text style={styles.heroSubtitle}>
-          Pick how you want to start
-        </Text>
-      </View>
+   return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+         {/* Warm scene background tint - now full height */}
+         <View style={styles.sceneBackground} />
 
-      <View style={styles.actions}>
-        <ActionCard
-          title="Import from URL"
-          description="Paste a recipe link from any website"
-          iconColor={colors.blue}
-          icon={<LinkIcon />}
-          onPress={() => router.push("/recipe/import")}
-          delay={0}
-        />
-        <ActionCard
-          title="Pick from Cookbook"
-          description="Choose a saved recipe to cook"
-          iconColor={colors.coral}
-          icon={<BookOpenIcon />}
-          onPress={() => router.push("/(tabs)/cookbook")}
-          delay={50}
-        />
-        <ActionCard
-          title="AI Generate"
-          description="Create a recipe from your ingredients"
-          iconColor={colors.gold}
-          icon={<SparkleIcon />}
-          disabled
-          delay={100}
-        />
-        <ActionCard
-          title="Surprise Me"
-          description="Let us pick something for you"
-          iconColor={colors.green}
-          icon={<ShuffleIcon />}
-          disabled
-          delay={150}
-        />
+         {/* Decorative floating dots in scene area */}
+         <View style={[styles.dot, styles.dotOne]} />
+         <View style={[styles.dot, styles.dotTwo]} />
+         <View style={[styles.dot, styles.dotThree]} />
+
+         {/* Hero: PNG Wok Mascot illustration + title */}
+         <Animated.View entering={FadeIn.duration(300)} style={styles.hero}>
+            <Image
+               source={require("@/images/mascots/wok.png")}
+               style={styles.heroImage}
+               resizeMode="contain"
+            />
+            <Text style={styles.heroTitle}>Chef Quest: Start!</Text>
+            <View style={styles.subtitlePill}>
+               <Text style={styles.subtitleText}>Choose your culinary mission</Text>
+            </View>
+         </Animated.View>
+
+         {/* Primary action buttons -- Duolingo-style bold 3D */}
+         <View style={styles.actions}>
+            <BoldActionButton
+               label="Import Recipe"
+               icon={<LinkFilledIcon size={40} detailColor="#FFF9E0" />}
+               color="#FFD000"
+               colorDark="#E5B800"
+               onPress={() => router.push("/recipe/import")}
+               enterDelay={80}
+            />
+            <BoldActionButton
+               label="From Cookbook"
+               icon={<BookFilledIcon size={40} detailColor="#E0FEFF" />}
+               color="#00CDD1"
+               colorDark="#00A8AB"
+               onPress={() => router.push("/(tabs)/cookbook")}
+               enterDelay={160}
+            />
+         </View>
+
+         {/* Coming Soon section -- same size, same 3D treatment */}
+         <View style={styles.comingSoonSection}>
+            <ComingSoonCard
+               label="AI Generate"
+               icon={<WandFilledIcon size={40} detailColor="#F9F0FF" />}
+               color="#CE82FF"
+               colorDark="#A560D6"
+               enterDelay={240}
+            />
+            <ComingSoonCard
+               label="Surprise Me"
+               icon={<DiceFilledIcon size={40} detailColor="#FFF0F0" />}
+               color="#FF5252"
+               colorDark="#D32F2F"
+               enterDelay={300}
+            />
+         </View>
       </View>
-    </View>
-  );
+   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  hero: {
-    alignItems: "center",
-    paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
-    gap: spacing.sm,
-  },
-  heroTitle: {
-    ...typography.h1,
-    color: colors.textPrimary,
-  },
-  heroSubtitle: {
-    ...typography.body,
-    color: colors.textSecondary,
-  },
-  actions: {
-    paddingHorizontal: spacing.xl,
-    gap: spacing.md,
-  },
-  actionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  actionCardDisabled: {
-    opacity: 0.6,
-  },
-  iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionContent: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  actionTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  actionTitle: {
-    ...typography.bodyBold,
-    color: colors.textPrimary,
-  },
-  actionDescription: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
+   container: {
+      flex: 1,
+      backgroundColor: colors.background,
+   },
+
+   // Warm scene background tint
+   sceneBackground: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: "#FFFAF5", // Cleaner, warmer cream
+   },
+
+   // Floating decorative dots
+   dot: {
+      position: "absolute",
+      borderRadius: 999,
+   },
+   dotOne: {
+      width: 10,
+      height: 10,
+      backgroundColor: "#FFD000",
+      opacity: 0.4,
+      top: 80,
+      right: 40,
+   },
+   dotTwo: {
+      width: 7,
+      height: 7,
+      backgroundColor: "#00CDD1",
+      opacity: 0.35,
+      top: 140,
+      left: 30,
+   },
+   dotThree: {
+      width: 8,
+      height: 8,
+      backgroundColor: "#FF5252",
+      opacity: 0.3,
+      top: 100,
+      right: 70,
+   },
+
+   // Hero area
+   hero: {
+      alignItems: "center",
+      paddingTop: 0,
+      paddingBottom: spacing.xs,
+      gap: 2,
+      marginTop: -spacing.lg,
+   },
+   heroImage: {
+      width: 200,
+      height: 200,
+   },
+   heroTitle: {
+      ...typography.h2,
+      color: "#4B4B4B", // Soft charcoal instead of harsh black
+      marginTop: -10,
+   },
+   subtitlePill: {
+      backgroundColor: "rgba(255, 145, 0, 0.1)",
+      paddingHorizontal: spacing.md,
+      paddingVertical: 3,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      borderColor: "rgba(255, 145, 0, 0.25)",
+   },
+   subtitleText: {
+      ...typography.label,
+      color: "#FF9100",
+      fontWeight: "900",
+      fontSize: 12,
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+   },
+
+   // Bold action buttons
+   actions: {
+      paddingHorizontal: spacing.xl,
+      gap: spacing.md,
+      marginTop: spacing.xl,
+   },
+
+   // Coming soon
+   comingSoonSection: {
+      paddingHorizontal: spacing.xl,
+      marginTop: spacing.md,
+      gap: spacing.md,
+   },
 });
