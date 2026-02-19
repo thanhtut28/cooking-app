@@ -1,18 +1,8 @@
 import { useIsFocused } from "@react-navigation/native";
-import { usePaginatedQuery, useQuery } from "convex/react";
-import * as Haptics from "expo-haptics";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo } from "react";
-import {
-   ActivityIndicator,
-   FlatList,
-   Image,
-   Platform,
-   Pressable,
-   StyleSheet,
-   Text,
-   View,
-} from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, FlatList, Image, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, {
    Easing,
    FadeIn,
@@ -24,17 +14,21 @@ import Animated, {
    withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
 
 import { CategoryCard } from "@/components/cookbook/category-card";
+import { CookbookBottomSheet } from "@/components/cookbook/cookbook-bottom-sheet";
+import {
+   CookbookPaginationFooter,
+   CookbookStatePanel,
+} from "@/components/cookbook/cookbook-state-panel";
+import { CookbookStationaryHeader } from "@/components/cookbook/cookbook-stationary-header";
 import {
    AllRecipesIcon,
    CollectionIcon,
    QuickMealIcon,
 } from "@/components/cookbook/cookbook-icons";
-import { Button } from "@/components/ui/button";
+import { ChunkyButton } from "@/components/ui/chunky";
 import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
@@ -42,61 +36,11 @@ import { api } from "@/convex/_generated/api";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
 import {
    buildSmartCategories,
-   buildUserCollections,
+   buildUserCookbookCategories,
+   type SmartCategoryFilter,
    type SmartCategory,
-   type UserCollectionCategory,
+   type UserCookbookCategory,
 } from "@/lib/utils/cookbook-categories";
-
-function HeaderGlossOverlay() {
-   return (
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 40" preserveAspectRatio="none">
-            <Path d="M0 0 Q 50 15 100 0 Z" fill="white" opacity={0.12} />
-            <Path d="M0 0 L 100 0 L 100 2 L 0 2 Z" fill="white" opacity={0.2} />
-            <Path d="M-20 40 L 10 40 L 40 0 L 10 0 Z" fill="white" opacity={0.1} />
-         </Svg>
-      </View>
-   );
-}
-
-function HeaderAddButton({ onPress }: { onPress: () => void }) {
-   const translateY = useSharedValue(0);
-
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: translateY.value }],
-   }));
-
-   const handlePressIn = () => {
-      translateY.value = withTiming(4, { duration: 60 });
-      if (Platform.OS === "ios") {
-         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-   };
-
-   const handlePressOut = () => {
-      translateY.value = withTiming(0, { duration: 120 });
-   };
-
-   return (
-      <Pressable
-         onPress={onPress}
-         onPressIn={handlePressIn}
-         onPressOut={handlePressOut}
-         style={styles.headerButtonWrapper}
-      >
-         <View style={styles.headerButtonLedge} />
-         <Animated.View style={[styles.headerButtonBody, animatedStyle]}>
-            <HeaderGlossOverlay />
-            <View style={styles.headerButtonContent}>
-               <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                  <Path d="M12 5v14M5 12h14" stroke="white" strokeWidth={4} strokeLinecap="round" />
-               </Svg>
-               <Text style={styles.headerButtonLabel}>NEW</Text>
-            </View>
-         </Animated.View>
-      </Pressable>
-   );
-}
 
 function renderCategoryIcon(category: SmartCategory) {
    switch (category.icon) {
@@ -109,45 +53,6 @@ function renderCategoryIcon(category: SmartCategory) {
    }
 }
 
-function EmptyCookbookButton({ onPress }: { onPress: () => void }) {
-   const translateY = useSharedValue(0);
-
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: translateY.value }],
-   }));
-
-   const handlePressIn = () => {
-      translateY.value = withTiming(6, { duration: 60 });
-      if (Platform.OS === "ios") {
-         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-   };
-
-   const handlePressOut = () => {
-      translateY.value = withTiming(0, { duration: 120 });
-   };
-
-   return (
-      <Pressable
-         onPress={onPress}
-         onPressIn={handlePressIn}
-         onPressOut={handlePressOut}
-         style={styles.emptyButtonWrapper}
-      >
-         <View style={styles.emptyButtonLedge} />
-         <Animated.View style={[styles.emptyButtonBody, animatedStyle]}>
-            <HeaderGlossOverlay />
-            <View style={styles.emptyButtonContent}>
-               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                  <Path d="M12 5v14M5 12h14" stroke="white" strokeWidth={4} strokeLinecap="round" />
-               </Svg>
-               <Text style={styles.emptyButtonLabel}>Import a Recipe</Text>
-            </View>
-         </Animated.View>
-      </Pressable>
-   );
-}
-
 export default function CookbookScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
@@ -155,6 +60,10 @@ export default function CookbookScreen() {
    const { status: userStatus, userId, errorMessage: userErrorMessage, retry } = useDevUser();
    const bannerFloatY = useSharedValue(0);
    const bannerPulse = useSharedValue(1);
+   const createCookbook = useMutation(api.cookbooks.createCookbook.createCookbook);
+   const [isCreateCookbookSheetOpen, setIsCreateCookbookSheetOpen] = useState(false);
+   const [newCookbookTitle, setNewCookbookTitle] = useState("");
+   const [isCreatingCookbook, setIsCreatingCookbook] = useState(false);
 
    useEffect(() => {
       if (!isFocused) {
@@ -216,8 +125,10 @@ export default function CookbookScreen() {
    );
 
    const smartCategories = useMemo(() => buildSmartCategories(recipes ?? []), [recipes]);
-
-   const userCollections = useMemo(() => buildUserCollections(cookbookResults), [cookbookResults]);
+   const userCookbooks = useMemo(
+      () => buildUserCookbookCategories(cookbookResults),
+      [cookbookResults],
+   );
 
    const isCookbooksInitialLoading = cookbookPaginationStatus === "LoadingFirstPage";
    const isCookbooksLoadingMore = cookbookPaginationStatus === "LoadingMore";
@@ -234,8 +145,37 @@ export default function CookbookScreen() {
       router.push("/recipe/import");
    }
 
+   const openCreateCookbookSheet = useCallback(() => {
+      setIsCreateCookbookSheetOpen(true);
+   }, []);
+
+   const closeCreateCookbookSheet = useCallback(() => {
+      setIsCreateCookbookSheetOpen(false);
+   }, []);
+
+   const handleCreateCookbook = useCallback(async () => {
+      const name = newCookbookTitle.trim();
+      if (!name || isCreatingCookbook) {
+         return;
+      }
+
+      setIsCreatingCookbook(true);
+      try {
+         await createCookbook({ name });
+         setNewCookbookTitle("");
+         setIsCreateCookbookSheetOpen(false);
+      } catch (error) {
+         Alert.alert(
+            "Unable to create cookbook",
+            error instanceof Error ? error.message : "Please try again.",
+         );
+      } finally {
+         setIsCreatingCookbook(false);
+      }
+   }, [createCookbook, isCreatingCookbook, newCookbookTitle]);
+
    const navigateToCategory = useCallback(
-      (filter: string, value?: string, title?: string) => {
+      (filter: SmartCategoryFilter | "cookbook", value?: string, title?: string) => {
          const params: Record<string, string> = { filter };
          if (value) {
             params.value = value;
@@ -255,8 +195,8 @@ export default function CookbookScreen() {
       }
    }, [canLoadMoreCookbooks, loadMoreCookbooks]);
 
-   const renderCollectionItem = useCallback(
-      ({ item, index }: { item: UserCollectionCategory; index: number }) => {
+   const renderCookbookItem = useCallback(
+      ({ item, index }: { item: UserCookbookCategory; index: number }) => {
          return (
             <CategoryCard
                label={item.name}
@@ -265,7 +205,7 @@ export default function CookbookScreen() {
                recipeCount={item.count}
                color={item.color}
                colorDark={item.colorDark}
-               onPress={() => navigateToCategory("collection", String(item.id), item.name)}
+               onPress={() => navigateToCategory("cookbook", String(item.id), item.name)}
                enterDelay={80 + (smartCategories.length + index) * 60}
             />
          );
@@ -293,43 +233,21 @@ export default function CookbookScreen() {
          </Animated.View>
 
          <View style={styles.contentSection}>
-            {isLoading ? (
-               <View style={styles.loadingState}>
-                  <LoadingSpinner messages={["Loading your cookbook..."]} />
-               </View>
-            ) : isError ? (
-               <View style={styles.errorState}>
-                  <Text style={styles.errorTitle}>Unable to load your cookbook</Text>
-                  <Text style={styles.errorText}>{userErrorMessage ?? "Please try again."}</Text>
-                  <Button
-                     title="Retry"
-                     onPress={retry}
-                     variant="secondary"
-                     color={colors.coral}
-                     style={styles.errorCta}
-                  />
-               </View>
-            ) : isEmpty ? (
-               <View style={styles.emptyState}>
-                  <View style={styles.emptyTextContainer}>
-                     <Text style={styles.emptyTitle}>Your Cookbook is Empty</Text>
-                     <Text style={styles.emptyDescription}>
-                        Import your first recipe to start your culinary collection!
-                     </Text>
-                  </View>
-                  <EmptyCookbookButton onPress={navigateToImport} />
-               </View>
+            {isLoading || isError || isEmpty ? (
+               <CookbookStatePanel
+                  mode={isLoading ? "loading" : isError ? "error" : "empty"}
+                  errorMessage={userErrorMessage}
+                  onImport={navigateToImport}
+                  onRetry={retry}
+               />
             ) : (
                <>
-                  <View style={styles.stationaryHeader}>
-                     <Text style={styles.stationaryTitle}>Cookbook</Text>
-                     <HeaderAddButton onPress={navigateToImport} />
-                  </View>
+                  <CookbookStationaryHeader onCreateCookbook={openCreateCookbookSheet} />
 
                   <FlatList
-                     data={userCollections}
+                     data={userCookbooks}
                      keyExtractor={item => item.key}
-                     renderItem={renderCollectionItem}
+                     renderItem={renderCookbookItem}
                      contentContainerStyle={styles.scrollContent}
                      showsVerticalScrollIndicator={false}
                      onEndReachedThreshold={0.45}
@@ -358,27 +276,46 @@ export default function CookbookScreen() {
                               ))}
                            </View>
 
-                           {userCollections.length > 0 ? (
+                           {userCookbooks.length > 0 ? (
                               <Text style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
-                                 Collections
+                                 Cookbooks
                               </Text>
                            ) : null}
                         </>
                      }
                      ListFooterComponent={
-                        <>
-                           {isCookbooksLoadingMore ? (
-                              <View style={styles.paginationLoader}>
-                                 <ActivityIndicator size="small" color={colors.primary} />
-                              </View>
-                           ) : null}
-                           <View style={{ height: 80 }} />
-                        </>
+                        <CookbookPaginationFooter isLoadingMore={isCookbooksLoadingMore} />
                      }
                   />
                </>
             )}
          </View>
+
+         <CookbookBottomSheet
+            visible={isCreateCookbookSheetOpen}
+            onClose={closeCreateCookbookSheet}
+         >
+            <View style={styles.createCookbookSheetContent}>
+               <TextInput
+                  value={newCookbookTitle}
+                  onChangeText={setNewCookbookTitle}
+                  placeholder="Title"
+                  autoFocus
+                  style={styles.createCookbookInput}
+                  placeholderTextColor={colors.textSecondary}
+               />
+               <ChunkyButton
+                  title={isCreatingCookbook ? "Creating..." : "Create"}
+                  onPress={() => {
+                     void handleCreateCookbook();
+                  }}
+                  disabled={isCreatingCookbook || newCookbookTitle.trim().length === 0}
+                  style={styles.createCookbookButton}
+                  color={colors.primary}
+                  ledgeColor={colors.primaryDark}
+               />
+            </View>
+         </CookbookBottomSheet>
       </View>
    );
 }
@@ -449,158 +386,29 @@ const styles = StyleSheet.create({
       paddingHorizontal: spacing.xl,
       paddingTop: spacing.sm,
    },
-   stationaryHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xl,
-      paddingBottom: spacing.sm,
-      backgroundColor: colors.background,
-   },
-   stationaryTitle: {
-      ...typography.h2,
-      fontSize: 32,
-      color: colors.textPrimary,
-   },
-   headerButtonWrapper: {
-      width: 86,
-      height: 44,
-   },
-   headerButtonLedge: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
-      height: 38,
-      borderRadius: 14,
-      backgroundColor: colors.primaryDark,
-   },
-   headerButtonBody: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 38,
-      borderRadius: 14,
-      backgroundColor: colors.primary,
-      overflow: "hidden",
-      borderWidth: 1.5,
-      borderColor: "rgba(255, 255, 255, 0.25)",
-   },
-   headerButtonContent: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 4,
-   },
-   headerButtonLabel: {
-      ...typography.bodyBold,
-      color: "white",
-      fontSize: 14,
-      letterSpacing: 0.5,
-   },
    sectionHeader: {
       ...typography.h3,
       color: colors.textPrimary,
       marginBottom: spacing.md,
    },
-   paginationLoader: {
-      paddingVertical: spacing.md,
-      alignItems: "center",
-      justifyContent: "center",
-   },
    categoryList: {
       gap: spacing.md,
    },
-
-   loadingState: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-   },
-   errorState: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: spacing.xxl,
+   createCookbookSheetContent: {
       gap: spacing.sm,
+      paddingTop: spacing.xs,
    },
-   errorTitle: {
-      ...typography.h3,
+   createCookbookInput: {
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
       color: colors.textPrimary,
-      textAlign: "center",
-   },
-   errorText: {
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.md,
       ...typography.body,
-      color: colors.textSecondary,
-      textAlign: "center",
    },
-   errorCta: {
-      marginTop: spacing.sm,
-   },
-   emptyState: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: spacing.xxl,
-      paddingBottom: 60,
-      gap: spacing.xl,
-   },
-   emptyTextContainer: {
-      alignItems: "center",
-      gap: spacing.xs,
-   },
-   emptyTitle: {
-      ...typography.h3,
-      color: colors.textPrimary,
-      fontSize: 24,
-      textAlign: "center",
-   },
-   emptyDescription: {
-      ...typography.body,
-      color: colors.textSecondary,
-      textAlign: "center",
-      opacity: 0.7,
-      lineHeight: 20,
-   },
-   emptyButtonWrapper: {
-      width: 200,
-      height: 56,
-   },
-   emptyButtonLedge: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
+   createCookbookButton: {
       height: 50,
-      borderRadius: 16,
-      backgroundColor: colors.primaryDark,
-   },
-   emptyButtonBody: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 50,
-      borderRadius: 16,
-      backgroundColor: colors.primary,
-      overflow: "hidden",
-      borderWidth: 1.5,
-      borderColor: "rgba(255, 255, 255, 0.25)",
-   },
-   emptyButtonContent: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-   },
-   emptyButtonLabel: {
-      ...typography.bodyBold,
-      color: "white",
-      fontSize: 16,
-      letterSpacing: -0.2,
    },
 });

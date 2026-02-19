@@ -84,3 +84,27 @@ export function DiceFilledIcon({ size, color = "white" }: IconProps) {
       </Svg>
    );
 }
+export function FridgeFilledIcon({ size, color = "white" }: IconProps) {
+   return (
+      <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+         {/* Main Fridge Body - Chunky and tall */}
+         <Rect x={6} y={3} width={20} height={26} rx={5} fill={color} />
+
+         {/* Upper Freezer Door Split Line */}
+         <Rect x={6} y={13} width={20} height={1.5} fill="black" opacity={0.1} />
+
+         {/* Chunky Handles - Rounded and prominent */}
+         {/* Freezer Handle */}
+         <Rect x={21} y={7} width={2.5} height={4} rx={1.25} fill="white" opacity={0.4} />
+         {/* Fridge Handle */}
+         <Rect x={21} y={16} width={2.5} height={6} rx={1.25} fill="white" opacity={0.4} />
+
+         {/* Side Depth Shadow */}
+         <Rect x={5} y={4} width={1} height={24} rx={0.5} fill="black" opacity={0.05} />
+
+         {/* Reflection/Gloss Highlight */}
+         <Rect x={8} y={5} width={1.5} height={6} rx={0.75} fill="white" opacity={0.2} />
+         <Rect x={8} y={16} width={1.5} height={8} rx={0.75} fill="white" opacity={0.2} />
+      </Svg>
+   );
+}

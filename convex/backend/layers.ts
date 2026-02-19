@@ -2,7 +2,6 @@ import { Layer } from "effect";
 
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import { ConsoleLoggerLayer } from "./services/logger";
-import { makeCookbookReadRepositoryLayer } from "./services/cookbookReadRepository";
 import { IngredientClassifierLive } from "./services/ingredientClassifier";
 import { NutritionEstimatorLive } from "./services/nutritionEstimator";
 import { RecipeParserLive } from "./services/recipeParser";
@@ -36,8 +35,4 @@ export function makeRecipeNutritionLayer(db: DatabaseWriter) {
 
 export function makeUserLayer(db: DatabaseWriter) {
   return Layer.merge(ConsoleLoggerLayer, makeUserRepositoryLayer(db));
-}
-
-export function makeCookbookReadLayer(db: DatabaseReader) {
-  return Layer.merge(ConsoleLoggerLayer, makeCookbookReadRepositoryLayer(db));
 }

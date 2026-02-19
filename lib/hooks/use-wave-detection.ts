@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import Constants from "expo-constants";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -62,22 +63,29 @@ let useFrameProcessor: (
 let runAtTargetFps: (fps: number, fn: () => void) => void =
   noOpRunAtTargetFps;
 
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const vc = require("react-native-vision-camera") as {
-    useCameraPermission: typeof useCameraPermission;
-    useCameraDevice: typeof useCameraDevice;
-    useCameraFormat: typeof useCameraFormat;
-    useFrameProcessor: typeof useFrameProcessor;
-    runAtTargetFps: typeof runAtTargetFps;
-  };
-  useCameraPermission = vc.useCameraPermission;
-  useCameraDevice = vc.useCameraDevice;
-  useCameraFormat = vc.useCameraFormat;
-  useFrameProcessor = vc.useFrameProcessor;
-  runAtTargetFps = vc.runAtTargetFps;
-} catch {
-  // VisionCamera native module not available (Expo Go)
+const isExpoGo =
+  Constants.appOwnership === "expo" ||
+  Constants.executionEnvironment === "storeClient";
+const canLoadVisionCamera = Platform.OS !== "web" && !isExpoGo;
+
+if (canLoadVisionCamera) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const vc = require("react-native-vision-camera") as {
+      useCameraPermission: typeof useCameraPermission;
+      useCameraDevice: typeof useCameraDevice;
+      useCameraFormat: typeof useCameraFormat;
+      useFrameProcessor: typeof useFrameProcessor;
+      runAtTargetFps: typeof runAtTargetFps;
+    };
+    useCameraPermission = vc.useCameraPermission;
+    useCameraDevice = vc.useCameraDevice;
+    useCameraFormat = vc.useCameraFormat;
+    useFrameProcessor = vc.useFrameProcessor;
+    runAtTargetFps = vc.runAtTargetFps;
+  } catch {
+    // VisionCamera native module not available (Expo Go / unbuilt native app)
+  }
 }
 
 // ---------------------------------------------------------------------------

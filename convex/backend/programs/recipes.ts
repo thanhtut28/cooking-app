@@ -8,10 +8,7 @@ import {
 } from "../errors";
 import { IngredientClassifier } from "../services/ingredientClassifier";
 import { AppLogger } from "../services/logger";
-import {
-  NUTRITION_ESTIMATE_VERSION,
-  NutritionEstimator,
-} from "../services/nutritionEstimator";
+import { NutritionEstimator } from "../services/nutritionEstimator";
 import { RecipeParser } from "../services/recipeParser";
 import { RecipeReadRepository } from "../services/recipeReadRepository";
 import { RecipeWriteRepository } from "../services/recipeWriteRepository";
@@ -177,7 +174,7 @@ export function ensureRecipeNutritionProgram(recipeId: Id<"recipes">) {
       });
     }
 
-    if (recipe.nutrition?.version === NUTRITION_ESTIMATE_VERSION) {
+    if (recipe.nutrition) {
       yield* logger.info("recipe.nutrition.cached", {
         recipeId,
         durationMs: Date.now() - startedAt,
@@ -186,14 +183,8 @@ export function ensureRecipeNutritionProgram(recipeId: Id<"recipes">) {
       return recipe.nutrition;
     }
 
-    const servingsForNutrition =
-      recipe.preferredServings && recipe.preferredServings > 0
-        ? Math.round(recipe.preferredServings)
-        : recipe.servings;
-
     const nutrition = yield* estimator.estimateForRecipe({
       ingredients: recipe.ingredients,
-      servings: servingsForNutrition,
     });
 
     yield* recipeWriter.patchNutrition(recipeId, nutrition);
@@ -231,7 +222,6 @@ export function updateRecipePreferredServingsProgram(
     const logger = yield* AppLogger;
     const recipeReader = yield* RecipeReadRepository;
     const recipeWriter = yield* RecipeWriteRepository;
-    const estimator = yield* NutritionEstimator;
 
     const recipe = yield* recipeReader.getById(recipeId);
     if (!recipe) {
@@ -254,12 +244,6 @@ export function updateRecipePreferredServingsProgram(
     }
 
     yield* recipeWriter.patchPreferredServings(recipeId, normalizedServings);
-
-    const nutrition = yield* estimator.estimateForRecipe({
-      ingredients: recipe.ingredients,
-      servings: normalizedServings,
-    });
-    yield* recipeWriter.patchNutrition(recipeId, nutrition);
 
     const updatedRecipe = yield* recipeReader.getById(recipeId);
     if (!updatedRecipe) {

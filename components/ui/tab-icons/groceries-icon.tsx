@@ -1,164 +1,115 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSequence,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
-import Svg, { Path, Rect, Circle, G, Line } from 'react-native-svg';
+   Easing,
+   useAnimatedStyle,
+   useSharedValue,
+   withSequence,
+   withTiming,
+} from "react-native-reanimated";
+import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 interface TabIconProps {
-  color: string;
-  size: number;
-  focused: boolean;
+   color: string;
+   size: number;
+   focused: boolean;
 }
 
-const ACTIVE_FILL = '#FFC800';
-const ACTIVE_SHADOW = '#DDA800';
-const ACTIVE_HIGHLIGHT = '#FFE060';
-const ACTIVE_HANDLE = '#DDA800';
-const ACTIVE_WHEEL = '#A0A0A0';
-const ACTIVE_WHEEL_HUB = '#777777';
-const ACTIVE_BAGUETTE = '#F0C870';
-const ACTIVE_LEAF = '#58CC02';
+// Toybox Premium Metal Palette
+const ACTIVE_MAIN = "#B8C1CC";
+const ACTIVE_SHADOW = "#7888A0";
+const ACTIVE_LIGHT = "#F0F4F8";
+const ACTIVE_STEEL = "#8898B0";
 
-const INACTIVE_FILL = '#B0B0B0';
-const INACTIVE_SHADOW = '#8A8A8A';
-const INACTIVE_HIGHLIGHT = '#C8C8C8';
-const INACTIVE_HANDLE = '#8A8A8A';
-const INACTIVE_WHEEL = '#999999';
-const INACTIVE_WHEEL_HUB = '#777777';
-const INACTIVE_BAGUETTE = '#C0C0C0';
-const INACTIVE_LEAF = '#A0A0A0';
+const INACTIVE_MAIN = "#B0B0B0";
+const INACTIVE_SHADOW = "#8A8A8A";
+const INACTIVE_LIGHT = "#D0D0D0";
+const INACTIVE_STEEL = "#A0A0A0";
 
 export function GroceriesIcon({ size, focused }: TabIconProps) {
-  const scale = useSharedValue(1);
+   const scale = useSharedValue(1);
 
-  useEffect(() => {
-    if (focused) {
-      scale.value = withSequence(
-        withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
-        withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
-      );
-    }
-  }, [focused, scale]);
+   useEffect(() => {
+      if (focused) {
+         scale.value = withSequence(
+            withTiming(0.92, { duration: 60, easing: Easing.out(Easing.ease) }),
+            withTiming(1, { duration: 100, easing: Easing.out(Easing.ease) }),
+         );
+      }
+   }, [focused, scale]);
 
-  const containerStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+   const containerStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: scale.value }],
+   }));
 
-  const fill = focused ? ACTIVE_FILL : INACTIVE_FILL;
-  const shadow = focused ? ACTIVE_SHADOW : INACTIVE_SHADOW;
-  const highlight = focused ? ACTIVE_HIGHLIGHT : INACTIVE_HIGHLIGHT;
-  const handle = focused ? ACTIVE_HANDLE : INACTIVE_HANDLE;
-  const wheel = focused ? ACTIVE_WHEEL : INACTIVE_WHEEL;
-  const wheelHub = focused ? ACTIVE_WHEEL_HUB : INACTIVE_WHEEL_HUB;
-  const baguette = focused ? ACTIVE_BAGUETTE : INACTIVE_BAGUETTE;
-  const leaf = focused ? ACTIVE_LEAF : INACTIVE_LEAF;
+   const main = focused ? ACTIVE_MAIN : INACTIVE_MAIN;
+   const shadow = focused ? ACTIVE_SHADOW : INACTIVE_SHADOW;
+   const light = focused ? ACTIVE_LIGHT : INACTIVE_LIGHT;
+   const steel = focused ? ACTIVE_STEEL : INACTIVE_STEEL;
 
-  return (
-    <Animated.View style={containerStyle}>
-      <Svg width={size} height={size} viewBox="0 0 32 32">
-        {/* Handle shadow */}
-        <G transform="translate(0,3)">
-          <Path
-            d="M4 10Q4 6 8 6H10"
-            stroke={shadow}
-            strokeWidth={3}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </G>
+   return (
+      <Animated.View style={containerStyle}>
+         <Svg width={size} height={size} viewBox="0 0 32 32">
+            {/* Unified Silhouette Shadow (Prevents the "Double Line" look of translated strokes) */}
+            <G transform="translate(0,3)" opacity={0.8}>
+               {/* This path represents the solid 'ledge' of the entire cart frame & basket */}
+               <Path d="M4 7H10L13.5 10H30L27 21H13.5L13.5 24H28V26H13.5L10 7H4V7Z" fill={shadow} />
+               <Circle cx={13.5} cy={27.5} r={3.5} fill={shadow} />
+               <Circle cx={24.5} cy={27.5} r={3.5} fill={shadow} />
+            </G>
 
-        {/* Cart body shadow */}
-        <G transform="translate(0,3)">
-          <Path
-            d="M7 13H27L25 24Q25 26 23 26H11Q9 26 9 24L7 13Z"
-            fill={shadow}
-          />
-        </G>
+            {/* Main Cart Structure */}
 
-        {/* Wheel shadows */}
-        <G transform="translate(0,3)">
-          <Circle cx={13} cy={28} r={2.2} fill={shadow} />
-          <Circle cx={23} cy={28} r={2.2} fill={shadow} />
-        </G>
+            {/* Frame & Handle (Thick, rounded paths like your reference) */}
+            <Path
+               d="M4 7H10L13.5 24H28"
+               stroke={steel}
+               strokeWidth={3}
+               strokeLinecap="round"
+               strokeLinejoin="round"
+               fill="none"
+            />
 
-        {/* Handle */}
-        <Path
-          d="M4 10Q4 6 8 6H10"
-          stroke={handle}
-          strokeWidth={3}
-          strokeLinecap="round"
-          fill="none"
-        />
+            {/* Basket Cage - Using a semi-transparent fill to give it body without being a solid wall */}
+            <Path d="M10.5 10H30L27 21H14L10.5 10Z" fill={main} opacity={0.9} />
 
-        {/* Cart body */}
-        <Path
-          d="M7 13H27L25 24Q25 26 23 26H11Q9 26 9 24L7 13Z"
-          fill={fill}
-        />
+            {/* Basket Wire Detail (Hollow Cage Look) */}
+            <G>
+               {/* Basket Rim */}
+               <Path
+                  d="M10.5 10H30L27 21H14L10.5 10Z"
+                  stroke={shadow}
+                  strokeWidth={1.2}
+                  fill="none"
+               />
+               {/* Vertical Wires */}
+               <Path
+                  d="M16 10V21M21 10V21M26 10V21"
+                  stroke={shadow}
+                  strokeWidth={1}
+                  opacity={0.3}
+               />
+               {/* Horizontal Wire */}
+               <Path d="M12 15.5H28.5" stroke={shadow} strokeWidth={1} opacity={0.3} />
+            </G>
 
-        {/* Cart rim */}
-        <Line
-          x1={7}
-          y1={13}
-          x2={27}
-          y2={13}
-          stroke={shadow}
-          strokeWidth={1.5}
-        />
+            {/* Highlights for "Metal" feel */}
+            <Path
+               d="M11.5 11H29"
+               stroke={light}
+               strokeWidth={1.5}
+               strokeLinecap="round"
+               opacity={0.6}
+            />
 
-        {/* Cart grid lines */}
-        <Line
-          x1={8.5}
-          y1={18}
-          x2={26}
-          y2={18}
-          stroke={shadow}
-          strokeWidth={1}
-          opacity={0.4}
-        />
-        <Line
-          x1={9.5}
-          y1={22}
-          x2={25.5}
-          y2={22}
-          stroke={shadow}
-          strokeWidth={1}
-          opacity={0.4}
-        />
+            {/* Glossy Sheen */}
+            <Rect x={12} y={12} width={2.5} height={6} rx={1} fill={light} opacity={0.4} />
 
-        {/* Body highlight */}
-        <Rect x={9} y={14} width={2.5} height={9} rx={1.25} fill={highlight} opacity={0.5} />
-
-        {/* Wheels */}
-        <Circle cx={13} cy={28} r={2.2} fill={wheel} />
-        <Circle cx={13} cy={28} r={1} fill={wheelHub} />
-        <Circle cx={23} cy={28} r={2.2} fill={wheel} />
-        <Circle cx={23} cy={28} r={1} fill={wheelHub} />
-
-        {/* Baguette poking out top-right */}
-        <Path
-          d="M22 12L25 4"
-          stroke={baguette}
-          strokeWidth={3}
-          strokeLinecap="round"
-          fill="none"
-        />
-
-        {/* Apple (small circle near top-left) */}
-        <Circle cx={12} cy={10} r={2.2} fill={focused ? '#FF4B4B' : '#B0B0B0'} />
-        {/* Apple leaf */}
-        <Path
-          d="M12 8L13.5 6.5"
-          stroke={leaf}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          fill="none"
-        />
-      </Svg>
-    </Animated.View>
-  );
+            {/* Wheels (Proper detailed toy-wheels) */}
+            <Circle cx={13.5} cy={27.5} r={3.5} fill={steel} />
+            <Circle cx={13.5} cy={27.5} r={1.5} fill={shadow} />
+            <Circle cx={24.5} cy={27.5} r={3.5} fill={steel} />
+            <Circle cx={24.5} cy={27.5} r={1.5} fill={shadow} />
+         </Svg>
+      </Animated.View>
+   );
 }

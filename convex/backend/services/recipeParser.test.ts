@@ -1,0 +1,144 @@
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+
+import { RecipeParser, RecipeParserLive } from "./recipeParser";
+
+async function parseWithLiveParser(html: string, sourceUrl = "https://example.com/recipe") {
+  return Effect.runPromise(
+    Effect.flatMap(RecipeParser, (service) => service.parseFromHtml(html, sourceUrl)).pipe(
+      Effect.provide(RecipeParserLive)
+    )
+  );
+}
+
+function buildJsonLdRecipeHtml(recipeInstructions: unknown): string {
+  return `
+  <html>
+    <head>
+      <script type="application/ld+json">
+        ${JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "Recipe",
+          name: "Timer Pasta",
+          description: "Fast recipe",
+          recipeIngredient: ["1 tbsp olive oil"],
+          recipeInstructions,
+          cookTime: "PT15M",
+          recipeYield: "2 servings",
+        })}
+      </script>
+    </head>
+    <body></body>
+  </html>
+  `;
+}
+
+describe("RecipeParserLive smart timer detection", () => {
+  it("detects explicit minute durations in instruction text", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Boild for 15 minutes."])
+    );
+
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Boild for 15 minutes.",
+      durationSeconds: 900,
+    });
+  });
+
+  it("detects combined hour and minute durations", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Simmer for 1 hour 30 min."])
+    );
+
+    expect(parsed.steps[0]?.durationSeconds).toBe(5400);
+  });
+
+  it("uses the upper bound for ranges", async () => {
+    const parsedHyphen = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Bake for 10-15 minutes."])
+    );
+    const parsedTo = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Bake for 10 to 15 min."])
+    );
+
+    expect(parsedHyphen.steps[0]?.durationSeconds).toBe(900);
+    expect(parsedTo.steps[0]?.durationSeconds).toBe(900);
+  });
+
+  it("detects seconds-based durations", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Rest for 45 seconds before serving."])
+    );
+
+    expect(parsed.steps[0]?.durationSeconds).toBe(45);
+  });
+
+  it("prefers structured step duration over text inference", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml([
+        {
+          "@type": "HowToStep",
+          text: "Boil for 15 minutes.",
+          duration: "PT20M",
+        },
+      ])
+    );
+
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Boil for 15 minutes.",
+      durationSeconds: 1200,
+    });
+  });
+
+  it("falls back to text inference when structured duration is invalid", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml([
+        {
+          "@type": "HowToStep",
+          text: "Simmer for 12 min.",
+          duration: "12 minutes",
+        },
+      ])
+    );
+
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Simmer for 12 min.",
+      durationSeconds: 720,
+    });
+  });
+
+  it("keeps duration undefined when no explicit time is present", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Stir until fragrant and glossy."])
+    );
+
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Stir until fragrant and glossy.",
+    });
+  });
+
+  it("applies timer inference in heuristic HTML parsing path", async () => {
+    const html = `
+      <html>
+        <head><title>Heuristic Soup</title></head>
+        <body>
+          <h1>Heuristic Soup</h1>
+          <ul class="ingredients">
+            <li>1 cup water</li>
+          </ul>
+          <ol class="steps">
+            <li>Boil for 15 minutes before serving.</li>
+          </ol>
+        </body>
+      </html>
+    `;
+
+    const parsed = await parseWithLiveParser(html, "https://example.com/heuristic");
+
+    expect(parsed.sourceUrl).toBe("https://example.com/heuristic");
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Boil for 15 minutes before serving.",
+      durationSeconds: 900,
+    });
+  });
+});

@@ -72,7 +72,6 @@ export default defineSchema({
     imageUrl: v.optional(v.string()),
     nutrition: v.optional(
       v.object({
-        version: v.number(),
         basis: v.literal('per_recipe'),
         totals: v.object({
           caloriesKcal: v.number(),
@@ -106,9 +105,28 @@ export default defineSchema({
 
   cookbooks: defineTable({
     name: v.string(),
+    normalizedName: v.string(),
     userId: v.id('users'),
-    recipeIds: v.array(v.id('recipes')),
-  }).index('by_user', ['userId']),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_name', ['userId', 'normalizedName']),
+
+  cookbook_recipe_links: defineTable({
+    userId: v.id('users'),
+    cookbookId: v.id('cookbooks'),
+    recipeId: v.id('recipes'),
+    createdAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_cookbook', ['cookbookId'])
+    .index('by_recipe', ['recipeId'])
+    .index('by_cookbook_recipe', ['cookbookId', 'recipeId'])
+    .index('by_recipe_cookbook', ['recipeId', 'cookbookId'])
+    .index('by_user_cookbook', ['userId', 'cookbookId'])
+    .index('by_user_recipe', ['userId', 'recipeId'])
+    .index('by_user_cookbook_recipe', ['userId', 'cookbookId', 'recipeId']),
 
   grocery_lists: defineTable({
     name: v.string(),

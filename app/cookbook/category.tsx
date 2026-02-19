@@ -1,12 +1,9 @@
 import { usePaginatedQuery } from "convex/react";
-import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
 import {
    ActivityIndicator,
    FlatList,
-   Platform,
-   Pressable,
    StyleSheet,
    Text,
    View,
@@ -19,145 +16,59 @@ import Animated, {
    withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
 
 import { RecipeCard } from "@/components/recipe/recipe-card";
-import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { Button } from "@/components/ui/button";
+import { ChunkyBackButton } from "@/components/ui/chunky";
+import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import {
+   getCookbookScreenTitle,
+   getFirstParam,
+   parseCookbookFilter,
+} from "@/lib/utils/cookbook-screen";
 import { getCuisineCountryMeta, getCuisineDisplayName } from "@/lib/utils/cuisine-country";
 
-function BackGlossOverlay() {
-   return (
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 40 40" preserveAspectRatio="none">
-            <Path d="M0 0 Q 20 15 40 0 Z" fill="white" opacity={0.15} />
-            <Path d="M0 0 L 40 0 L 40 2 L 0 2 Z" fill="white" opacity={0.2} />
-         </Svg>
-      </View>
-   );
-}
-
-function ChunkyBackButton({ onPress }: { onPress: () => void }) {
-   const translateY = useSharedValue(0);
-
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: translateY.value }],
-   }));
-
-   const handlePressIn = () => {
-      translateY.value = withTiming(4, { duration: 60 });
-      if (Platform.OS === "ios") {
-         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-   };
-
-   const handlePressOut = () => {
-      translateY.value = withTiming(0, { duration: 120 });
-   };
-
-   return (
-      <Pressable
-         onPress={onPress}
-         onPressIn={handlePressIn}
-         onPressOut={handlePressOut}
-         style={styles.backButtonWrapper}
-      >
-         <View style={styles.backButtonLedge} />
-         <Animated.View style={[styles.backButtonBody, animatedStyle]}>
-            <BackGlossOverlay />
-            <View style={styles.backButtonContent}>
-               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                  <Path
-                     d="M15 18L9 12L15 6"
-                     stroke={colors.textPrimary}
-                     strokeWidth={3.5}
-                     strokeLinecap="round"
-                     strokeLinejoin="round"
-                  />
-               </Svg>
-               <Text style={styles.backLabel}>Back</Text>
-            </View>
-         </Animated.View>
-      </Pressable>
-   );
-}
-
-function toTitleCase(value: string): string {
-   return value
-      .split(/\s+/)
-      .filter(Boolean)
-      .map(part => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-      .join(" ");
-}
-
-function getFirstParam(value: string | string[] | undefined): string | undefined {
-   if (Array.isArray(value)) {
-      return value[0];
-   }
-
-   return value;
-}
-
-function getCategoryTitle(filter: string, value?: string): string {
-   switch (filter) {
-      case "all":
-         return "All Recipes";
-      case "quick":
-         return "Quick Meals";
-      case "difficulty":
-         return value ? `${toTitleCase(value)} Recipes` : "By Difficulty";
-      case "cuisine":
-         return value ? `${getCuisineDisplayName(value)} Cuisine` : "By Cuisine";
-      case "collection":
-         return "Collection";
-      default:
-         return "Recipes";
-   }
-}
-
-type CategoryFilter = "all" | "quick" | "difficulty" | "cuisine" | "collection";
-
-function parseCategoryFilter(value: string | undefined): CategoryFilter {
-   switch (value) {
-      case "quick":
-      case "difficulty":
-      case "cuisine":
-      case "collection":
-         return value;
-      case "all":
-      default:
-         return "all";
-   }
-}
-
-export default function CategoryScreen() {
+export default function CookbookFilterScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
    const { status: userStatus, userId, errorMessage: userErrorMessage, retry } = useDevUser();
    const params = useLocalSearchParams<{ filter?: string; value?: string; title?: string }>();
 
-   const filter = parseCategoryFilter(getFirstParam(params.filter));
+   const filter = parseCookbookFilter(getFirstParam(params.filter));
    const value = getFirstParam(params.value);
    const customTitle = getFirstParam(params.title);
+   const isCookbookFilter = filter === "cookbook";
+   const cookbookId = isCookbookFilter && value ? (value as Id<"cookbooks">) : null;
 
    const {
       results: recipes,
       status: recipePaginationStatus,
       loadMore: loadMoreRecipes,
    } = usePaginatedQuery(
-      api.recipes.listUserRecipesByCategoryPaginated.listUserRecipesByCategoryPaginated,
-      userStatus === "ready" && userId
+      api.recipes.listUserRecipesPaginated.listUserRecipesPaginated,
+      userStatus === "ready" && userId && !isCookbookFilter
          ? {
               filter,
               value,
            }
+         : "skip",
+      { initialNumItems: 16 },
+   );
+   const {
+      results: cookbookRecipes,
+      status: cookbookRecipePaginationStatus,
+      loadMore: loadMoreCookbookRecipes,
+   } = usePaginatedQuery(
+      api.cookbooks.listCookbookRecipesPaginated.listCookbookRecipesPaginated,
+      userStatus === "ready" && userId && cookbookId
+         ? { cookbookId }
          : "skip",
       { initialNumItems: 16 },
    );
@@ -191,24 +102,45 @@ export default function CategoryScreen() {
    const isRecipesInitialLoading = recipePaginationStatus === "LoadingFirstPage";
    const isRecipesLoadingMore = recipePaginationStatus === "LoadingMore";
    const canLoadMoreRecipes = recipePaginationStatus === "CanLoadMore";
+   const isCookbookRecipesInitialLoading =
+      cookbookRecipePaginationStatus === "LoadingFirstPage";
+   const isCookbookRecipesLoadingMore =
+      cookbookRecipePaginationStatus === "LoadingMore";
+   const canLoadMoreCookbookRecipes =
+      cookbookRecipePaginationStatus === "CanLoadMore";
 
    const isLoading =
       userStatus === "loading" ||
-      (userStatus === "ready" && isRecipesInitialLoading);
+      (userStatus === "ready" &&
+         (isCookbookFilter ? isCookbookRecipesInitialLoading : isRecipesInitialLoading));
    const isError = userStatus === "error";
+   const data = isCookbookFilter ? cookbookRecipes : recipes;
    const isCuisineCategory = filter === "cuisine";
    const cuisineMeta = isCuisineCategory ? getCuisineCountryMeta(value) : null;
    const cuisineTitleLabel = customTitle ?? getCuisineDisplayName(value);
 
    const title = isCuisineCategory
       ? `${cuisineTitleLabel} Cuisine`
-      : (customTitle ?? getCategoryTitle(filter, value));
+      : (customTitle ?? getCookbookScreenTitle(filter, value));
 
-   const handleLoadMoreRecipes = useCallback(() => {
+   const handleLoadMore = useCallback(() => {
+      if (isCookbookFilter) {
+         if (canLoadMoreCookbookRecipes) {
+            loadMoreCookbookRecipes(16);
+         }
+         return;
+      }
+
       if (canLoadMoreRecipes) {
          loadMoreRecipes(16);
       }
-   }, [canLoadMoreRecipes, loadMoreRecipes]);
+   }, [
+      canLoadMoreCookbookRecipes,
+      canLoadMoreRecipes,
+      isCookbookFilter,
+      loadMoreCookbookRecipes,
+      loadMoreRecipes,
+   ]);
 
    const renderRecipeItem = useCallback(
       ({ item }: { item: Doc<"recipes"> }) => (
@@ -230,13 +162,12 @@ export default function CategoryScreen() {
          <Stack.Screen options={{ headerShown: false }} />
          <View style={styles.sceneBackground} />
 
-         {/* Decorative Scene Elements */}
          <Animated.View style={[styles.dot, styles.dotOne, dotStyleOne]} />
          <Animated.View style={[styles.dot, styles.dotTwo, dotStyleTwo]} />
          <Animated.View style={[styles.dot, styles.dotThree, dotStyleOne]} />
 
          <View style={styles.header}>
-            <ChunkyBackButton onPress={() => router.back()} />
+            <ChunkyBackButton onPress={() => router.back()} style={styles.backButtonWrapper} />
             <View style={styles.titleWrap}>
                {isCuisineCategory ? (
                   <CuisineFlagIcon countryCode={cuisineMeta?.countryCode} size={22} />
@@ -264,14 +195,18 @@ export default function CategoryScreen() {
                   style={styles.errorCta}
                />
             </View>
-         ) : recipes.length === 0 ? (
+         ) : data.length === 0 ? (
             <View style={styles.emptyState}>
-               <Text style={styles.emptyText}>No recipes in this category yet.</Text>
+               <Text style={styles.emptyText}>
+                  {isCookbookFilter
+                     ? "No recipes in this cookbook yet."
+                     : "No recipes match this filter yet."}
+               </Text>
             </View>
          ) : (
             <FlatList
-               key="category-recipe-list"
-               data={recipes}
+               key="cookbook-recipe-list"
+               data={data}
                keyExtractor={item => String(item._id)}
                numColumns={1}
                initialNumToRender={8}
@@ -280,10 +215,16 @@ export default function CategoryScreen() {
                removeClippedSubviews
                contentContainerStyle={styles.list}
                onEndReachedThreshold={0.45}
-               onEndReached={handleLoadMoreRecipes}
+               onEndReached={handleLoadMore}
                renderItem={renderRecipeItem}
                ListFooterComponent={
-                  isRecipesLoadingMore ? (
+                  isCookbookFilter ? (
+                     isCookbookRecipesLoadingMore ? (
+                        <View style={styles.paginationLoader}>
+                           <ActivityIndicator size="small" color={colors.primary} />
+                        </View>
+                     ) : null
+                  ) : isRecipesLoadingMore ? (
                      <View style={styles.paginationLoader}>
                         <ActivityIndicator size="small" color={colors.primary} />
                      </View>
@@ -331,43 +272,7 @@ const styles = StyleSheet.create({
    },
    backButtonWrapper: {
       width: 90,
-      height: 44,
-   },
-   backButtonLedge: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
-      height: 38,
-      borderRadius: 18,
-      backgroundColor: "#D0D0D0",
-   },
-   backButtonBody: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 38,
-      borderRadius: 18,
-      backgroundColor: "#FFFFFF",
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1.5,
-      borderColor: "rgba(0, 0, 0, 0.05)",
-      overflow: "hidden",
-   },
-   backButtonContent: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 2,
-      paddingRight: 6,
-   },
-   backLabel: {
-      ...typography.label,
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: "800",
-      letterSpacing: -0.2,
+      height: 41,
    },
    dot: {
       position: "absolute",
@@ -420,13 +325,13 @@ const styles = StyleSheet.create({
       textAlign: "center",
    },
    errorCta: {
-      marginTop: spacing.sm,
+      minWidth: 120,
    },
    emptyState: {
       flex: 1,
       alignItems: "center",
       justifyContent: "center",
-      paddingHorizontal: spacing.xxl,
+      paddingHorizontal: spacing.xl,
    },
    emptyText: {
       ...typography.body,
@@ -435,10 +340,11 @@ const styles = StyleSheet.create({
    },
    list: {
       paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.xxl,
+      paddingBottom: spacing.xxxl,
+      gap: spacing.md,
    },
    paginationLoader: {
-      paddingVertical: spacing.md,
+      paddingVertical: spacing.lg,
       alignItems: "center",
       justifyContent: "center",
    },

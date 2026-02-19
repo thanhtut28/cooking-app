@@ -2,22 +2,46 @@ import { query } from "../_generated/server";
 import { v } from "convex/values";
 
 import { requireAppUserId } from "../backend/auth";
-import { makeCookbookReadLayer } from "../backend/layers";
-import { listUserCookbooksProgram } from "../backend/programs/cookbooks";
-import { runBackendEffect } from "../backend/runtime";
-import { backendErrorToMessage } from "../backend/errors";
-import { cookbookDocumentValidator } from "../backend/validators";
+import { getValidCookbookRecipeLinkEntities } from "../backend/relations";
+import { cookbookSummaryValidator } from "../backend/validators";
 
 export const listUserCookbooks = query({
   args: {},
-  returns: v.array(cookbookDocumentValidator),
+  returns: v.array(cookbookSummaryValidator),
   handler: async (ctx) => {
     const userId = await requireAppUserId(ctx);
 
-    return runBackendEffect(
-      listUserCookbooksProgram(userId),
-      makeCookbookReadLayer(ctx.db),
-      backendErrorToMessage
-    );
+    const cookbooks = await ctx.db
+      .query("cookbooks")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .order("desc")
+      .collect();
+
+    const summaries = cookbooks.map((cookbook) => ({
+      ...cookbook,
+      recipeCount: 0,
+    }));
+
+    for (const summary of summaries) {
+      const links = await ctx.db
+        .query("cookbook_recipe_links")
+        .withIndex("by_cookbook", (q) => q.eq("cookbookId", summary._id))
+        .collect();
+
+      let validLinkCount = 0;
+      for (const link of links) {
+        const entities = await getValidCookbookRecipeLinkEntities(ctx, link, userId);
+        if (!entities) {
+          continue;
+        }
+        if (String(entities.cookbook._id) === String(summary._id)) {
+          validLinkCount += 1;
+        }
+      }
+
+      summary.recipeCount = validLinkCount;
+    }
+
+    return summaries;
   },
 });

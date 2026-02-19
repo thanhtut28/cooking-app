@@ -7,7 +7,7 @@ import {
    type CountryCode,
 } from "@/lib/utils/cuisine-country";
 
-const COLLECTION_COLORS = [
+const COOKBOOK_COLORS = [
    { color: colors.green, colorDark: colors.greenDark },
    { color: colors.gold, colorDark: colors.goldDark },
    { color: colors.blue, colorDark: colors.blueDark },
@@ -32,7 +32,7 @@ export interface SmartCategory {
    cuisineDisplayName?: string;
 }
 
-export interface UserCollectionCategory {
+export interface UserCookbookCategory {
    key: string;
    id: Doc<"cookbooks">["_id"];
    name: string;
@@ -40,6 +40,10 @@ export interface UserCollectionCategory {
    color: string;
    colorDark: string;
 }
+
+export type CookbookSummary = Pick<Doc<"cookbooks">, "_id" | "name"> & {
+   recipeCount: number;
+};
 
 export function buildSmartCategories(recipes: Doc<"recipes">[]): SmartCategory[] {
    if (recipes.length === 0) {
@@ -50,7 +54,7 @@ export function buildSmartCategories(recipes: Doc<"recipes">[]): SmartCategory[]
       {
          key: "all",
          label: "All Recipes",
-         subtitle: "Everything in your collection",
+         subtitle: "Everything in your cookbook library",
          count: recipes.length,
          color: colors.green,
          colorDark: colors.greenDark,
@@ -107,14 +111,16 @@ export function buildSmartCategories(recipes: Doc<"recipes">[]): SmartCategory[]
    return categories;
 }
 
-export function buildUserCollections(cookbooks: Doc<"cookbooks">[]): UserCollectionCategory[] {
+export function buildUserCookbookCategories(
+   cookbooks: CookbookSummary[],
+): UserCookbookCategory[] {
    return cookbooks.map((cookbook, index) => {
-      const palette = COLLECTION_COLORS[index % COLLECTION_COLORS.length];
+      const palette = COOKBOOK_COLORS[index % COOKBOOK_COLORS.length];
       return {
-         key: `collection-${cookbook._id}`,
+         key: `cookbook-${cookbook._id}`,
          id: cookbook._id,
          name: cookbook.name,
-         count: cookbook.recipeIds.length,
+         count: cookbook.recipeCount,
          color: palette.color,
          colorDark: palette.colorDark,
       };

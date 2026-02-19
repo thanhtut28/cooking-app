@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { NutritionDonutChart } from "@/components/recipe/nutrition-donut-chart";
+import { ChunkyBadge } from "@/components/ui/chunky";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
@@ -15,7 +16,8 @@ type NutritionTotals = RecipeNutrition["totals"];
 
 interface NutritionSectionProps {
    nutrition: RecipeNutrition | null | undefined;
-   servings: number;
+   baseServings: number;
+   currentServings: number;
    loading: boolean;
    errorMessage?: string | null;
 }
@@ -59,14 +61,6 @@ function formatMetric(value: number, unit: "kcal" | "g" | "mg"): string {
    return `${display} ${unit}`;
 }
 
-function ToyTag({ label, color }: { label: string; color: string }) {
-   return (
-      <View style={[styles.tagBody, { backgroundColor: color, borderColor: color }]}>
-         <Text style={styles.tagText}>{label}</Text>
-      </View>
-   );
-}
-
 function ChunkyPillToggle({
    basis,
    onChange,
@@ -91,7 +85,7 @@ function ChunkyPillToggle({
          </Pressable>
          <Pressable onPress={() => onChange("total")} style={styles.toggleOption}>
             <Text style={[styles.toggleText, basis === "total" && styles.toggleTextActive]}>
-               Total Serving
+               Total
             </Text>
          </Pressable>
       </View>
@@ -140,13 +134,7 @@ function NutrientCardShimmer() {
    );
 }
 
-function NutrientItemTile({
-   metric,
-   value,
-}: {
-   metric: MetricDefinition;
-   value: number;
-}) {
+function NutrientItemTile({ metric, value }: { metric: MetricDefinition; value: number }) {
    return (
       <View style={styles.itemTileContainer}>
          {/* Main Themed Card Body */}
@@ -179,7 +167,8 @@ function NutrientItemTile({
 
 export const NutritionSection = memo(function NutritionSection({
    nutrition,
-   servings,
+   baseServings,
+   currentServings,
    loading,
    errorMessage,
 }: NutritionSectionProps) {
@@ -190,28 +179,41 @@ export const NutritionSection = memo(function NutritionSection({
          return null;
       }
 
-      const safeServings = servings > 0 ? servings : 1;
-      if (basis === "total") {
-         return nutrition.totals;
+      const safeBaseServings = baseServings > 0 ? baseServings : 1;
+      const safeCurrentServings = currentServings > 0 ? currentServings : 1;
+      const perServingTotals = scaleTotals(nutrition.totals, 1 / safeBaseServings);
+
+      if (basis === "serving") {
+         return perServingTotals;
       }
 
-      return scaleTotals(nutrition.totals, 1 / safeServings);
-   }, [basis, nutrition, servings]);
+      return scaleTotals(perServingTotals, safeCurrentServings);
+   }, [baseServings, basis, currentServings, nutrition]);
 
-   const diffColors = nutrition
-      ? nutrition.confidenceLabel === "high"
-         ? colors.green
-         : nutrition.confidenceLabel === "medium"
-           ? colors.gold
-           : colors.coral
-      : colors.border;
+   const confColors = useMemo(() => {
+      if (!nutrition) return { color: colors.border, ledge: colors.border };
+      switch (nutrition.confidenceLabel) {
+         case "high":
+            return { color: colors.green, ledge: colors.greenDark };
+         case "medium":
+            return { color: colors.gold, ledge: colors.goldDark };
+         case "low":
+         default:
+            return { color: colors.coral, ledge: colors.coralDark };
+      }
+   }, [nutrition]);
 
    return (
       <View style={styles.container}>
          <View style={styles.headerRow}>
             <Text style={styles.title}>Nutrition</Text>
             {nutrition ? (
-               <ToyTag label={nutrition.confidenceLabel.toUpperCase()} color={diffColors} />
+               <ChunkyBadge
+                  label={nutrition.confidenceLabel}
+                  color={confColors.color}
+                  ledgeColor={confColors.ledge}
+                  size="sm"
+               />
             ) : null}
          </View>
 
@@ -282,22 +284,6 @@ const styles = StyleSheet.create({
       ...typography.h3,
       color: colors.textPrimary,
       fontWeight: "900",
-   },
-
-   // Tag Styles
-   tagBody: {
-      borderRadius: 12,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 2,
-   },
-   tagText: {
-      fontSize: 10,
-      fontWeight: "900",
-      color: "white",
-      letterSpacing: 0.5,
    },
 
    // Toggle Styles

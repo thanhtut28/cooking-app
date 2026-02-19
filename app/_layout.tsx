@@ -1,3 +1,4 @@
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ConvexProviderWithAuth, ConvexReactClient, useMutation } from "convex/react";
@@ -169,22 +170,27 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   return (
-    <ConvexProviderWithAuth client={convex} useAuth={useAuthFromBetterAuth}>
-      <AuthBootstrap>
-        <Stack>
-          <Stack.Screen name="auth" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="cook" options={{ headerShown: false }} />
-          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-          <Stack.Screen name="recipe" options={{ headerShown: false }} />
-        </Stack>
-      </AuthBootstrap>
-      <StatusBar style="dark" />
-    </ConvexProviderWithAuth>
+    <GestureHandlerRootView style={styles.gestureRoot}>
+      <ConvexProviderWithAuth client={convex} useAuth={useAuthFromBetterAuth}>
+        <AuthBootstrap>
+          <Stack>
+            <Stack.Screen name="auth" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="cook" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="recipe" options={{ headerShown: false }} />
+          </Stack>
+        </AuthBootstrap>
+        <StatusBar style="dark" />
+      </ConvexProviderWithAuth>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+  },
   centerState: {
     flex: 1,
     backgroundColor: colors.background,

@@ -6,12 +6,11 @@ import { query } from "../_generated/server";
 import { requireAppUserId } from "../backend/auth";
 import { recipeDocumentValidator } from "../backend/validators";
 
-const recipeCategoryFilterValidator = v.union(
+const recipeFilterValidator = v.union(
   v.literal("all"),
   v.literal("quick"),
   v.literal("difficulty"),
-  v.literal("cuisine"),
-  v.literal("collection")
+  v.literal("cuisine")
 );
 
 function normalizeCuisine(value: string | undefined): string | null {
@@ -25,11 +24,10 @@ function normalizeCuisine(value: string | undefined): string | null {
 
 function matchesFilter(
   recipe: Doc<"recipes">,
-  filter: "all" | "quick" | "difficulty" | "cuisine" | "collection",
+  filter: "all" | "quick" | "difficulty" | "cuisine",
   options: {
     normalizedCuisine: string | null;
     normalizedDifficulty: string | null;
-    collectionRecipeIds: Set<string> | null;
   }
 ): boolean {
   switch (filter) {
@@ -47,40 +45,31 @@ function matchesFilter(
         options.normalizedCuisine !== null &&
         normalizeCuisine(recipe.cuisineType) === options.normalizedCuisine
       );
-    case "collection":
-      return (
-        options.collectionRecipeIds !== null &&
-        options.collectionRecipeIds.has(String(recipe._id))
-      );
     default:
       return true;
   }
 }
 
-export const listUserRecipesByCategoryPaginated = query({
+export const listUserRecipesPaginated = query({
   args: {
-    filter: recipeCategoryFilterValidator,
+    filter: recipeFilterValidator,
     value: v.optional(v.string()),
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(recipeDocumentValidator),
   handler: async (ctx, args) => {
     const userId = await requireAppUserId(ctx);
-    const filter = args.filter;
     const targetItems = Math.max(1, Math.floor(args.paginationOpts.numItems));
     const page: Doc<"recipes">[] = [];
+    const filter = args.filter;
 
     let normalizedCuisine: string | null = null;
     let normalizedDifficulty: string | null = null;
-    let collectionRecipeIds: Set<string> | null = null;
 
     if (filter === "difficulty") {
       const allowedDifficulties = new Set(["easy", "medium", "hard"]);
       normalizedDifficulty = args.value?.trim().toLowerCase() ?? null;
-      if (
-        !normalizedDifficulty ||
-        !allowedDifficulties.has(normalizedDifficulty)
-      ) {
+      if (!normalizedDifficulty || !allowedDifficulties.has(normalizedDifficulty)) {
         return {
           page,
           continueCursor: args.paginationOpts.cursor ?? "",
@@ -98,35 +87,6 @@ export const listUserRecipesByCategoryPaginated = query({
           isDone: true,
         };
       }
-    }
-
-    if (filter === "collection") {
-      if (!args.value) {
-        return {
-          page,
-          continueCursor: args.paginationOpts.cursor ?? "",
-          isDone: true,
-        };
-      }
-
-      const userCookbooks = await ctx.db
-        .query("cookbooks")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .collect();
-
-      const cookbook = userCookbooks.find(
-        (item) => String(item._id) === args.value
-      );
-
-      if (!cookbook || cookbook.recipeIds.length === 0) {
-        return {
-          page,
-          continueCursor: args.paginationOpts.cursor ?? "",
-          isDone: true,
-        };
-      }
-
-      collectionRecipeIds = new Set(cookbook.recipeIds.map((id) => String(id)));
     }
 
     const batchSize = Math.max(targetItems, 32);
@@ -156,7 +116,6 @@ export const listUserRecipesByCategoryPaginated = query({
           matchesFilter(recipe, filter, {
             normalizedCuisine,
             normalizedDifficulty,
-            collectionRecipeIds,
           })
         ) {
           page.push(recipe);

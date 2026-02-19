@@ -77,3 +77,21 @@ export async function requireOwnedRecipe(
   requireOwner(recipe.createdBy, authenticatedUserId);
   return recipe;
 }
+
+export async function requireOwnedCookbook(
+  ctx: RecipeLookupContext,
+  cookbookId: Id<"cookbooks">,
+  authenticatedUserId: Id<"users">
+) {
+  const cookbook = await ctx.db.get(cookbookId);
+
+  if (!cookbook) {
+    throw new ConvexError({
+      code: "NOT_FOUND",
+      message: "Cookbook not found.",
+    });
+  }
+
+  requireOwner(cookbook.userId, authenticatedUserId);
+  return cookbook;
+}

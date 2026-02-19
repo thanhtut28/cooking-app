@@ -10,6 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
+import { DifficultyBars, SourceIcon } from "@/components/ui/chunky";
 import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
@@ -38,57 +39,6 @@ function GlossOverlay() {
 
             {/* Sharp Top Rim Light */}
             <Path d="M0 0 L 400 0 L 400 2 L 0 2 Z" fill="white" opacity={0.15} />
-         </Svg>
-      </View>
-   );
-}
-
-function DifficultyBars({ difficulty }: { difficulty: string }) {
-   const activeBars = difficulty === "easy" ? 1 : difficulty === "medium" ? 2 : 3;
-   const activeColor =
-      difficulty === "easy" ? colors.green : difficulty === "medium" ? colors.gold : colors.coral;
-
-   return (
-      <View style={styles.difficultyContainer}>
-         {[1, 2, 3].map(bar => (
-            <View
-               key={bar}
-               style={[
-                  styles.difficultyBar,
-                  {
-                     height: 6 + bar * 4,
-                     backgroundColor: bar <= activeBars ? activeColor : "rgba(0,0,0,0.05)",
-                  },
-               ]}
-            />
-         ))}
-      </View>
-   );
-}
-
-function SourceIcon({ source }: { source: string }) {
-   return (
-      <View
-         style={[
-            styles.sourceIconWrapper,
-            { backgroundColor: source === "imported" ? colors.gold : colors.blue },
-         ]}
-      >
-         <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-            {source === "imported" ? (
-               <Path
-                  d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                  stroke="white"
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-               />
-            ) : (
-               <Path
-                  d="M12 21l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.18L12 21z"
-                  fill="white"
-               />
-            )}
          </Svg>
       </View>
    );
@@ -182,7 +132,7 @@ function RecipeCardComponent({ recipe, onPress }: RecipeCardProps) {
                      </Svg>
                   </View>
                )}
-               <SourceIcon source={recipe.source} />
+               <SourceIcon source={recipe.source} size={14} compact style={styles.sourceIconWrapper} />
                <GlossOverlay />
             </View>
 
@@ -204,7 +154,7 @@ function RecipeCardComponent({ recipe, onPress }: RecipeCardProps) {
                ) : null}
             </View>
 
-            <DifficultyBars difficulty={recipe.difficulty} />
+            <DifficultyBars difficulty={recipe.difficulty} compact style={styles.difficultyContainer} />
          </AnimatedPressable>
       </Animated.View>
    );
@@ -324,12 +274,6 @@ const styles = StyleSheet.create({
       position: "absolute",
       bottom: 16,
       right: 20,
-      flexDirection: "row",
-      alignItems: "flex-end",
       gap: 3,
-   },
-   difficultyBar: {
-      width: 5,
-      borderRadius: 2,
    },
 });

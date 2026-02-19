@@ -97,9 +97,7 @@ export function QuestCard({
 
    return (
       <Animated.View
-         entering={FadeInUp.delay(enterDelay)
-            .duration(300)
-            .easing(Easing.out(Easing.cubic))}
+         entering={FadeInUp.delay(enterDelay).duration(300).easing(Easing.out(Easing.cubic))}
       >
          <Pressable
             onPress={!isLocked ? onPress : undefined}

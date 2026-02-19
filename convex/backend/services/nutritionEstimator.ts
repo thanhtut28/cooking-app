@@ -8,11 +8,8 @@ import type {
   RecipeIngredient,
 } from "../types";
 
-export const NUTRITION_ESTIMATE_VERSION = 1;
-
 export interface NutritionEstimateInput {
   readonly ingredients: ReadonlyArray<RecipeIngredient>;
-  readonly servings: number;
 }
 
 interface NutritionEstimator {
@@ -1065,7 +1062,6 @@ export function estimateRecipeNutrition(
   const confidence = clamp(averagedConfidence, 0, 1);
 
   return {
-    version: NUTRITION_ESTIMATE_VERSION,
     basis: "per_recipe",
     totals: roundTotals(total),
     confidence: Math.round(confidence * 100) / 100,

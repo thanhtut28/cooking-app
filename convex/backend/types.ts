@@ -42,7 +42,6 @@ export interface NutritionTotals {
 }
 
 export interface NutritionEstimate {
-  readonly version: number;
   readonly basis: "per_recipe";
   readonly totals: NutritionTotals;
   readonly confidence: number;
