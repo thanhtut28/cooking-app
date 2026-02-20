@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { authClient } from "@/lib/auth-client";
+import {
+  clearCachedUserIdForSession,
+  loadCachedUserIdForSession,
+  saveCachedUserIdForSession,
+} from "@/lib/offline/storage";
 
 export type DevUserStatus = "loading" | "ready" | "error";
 
@@ -26,6 +31,7 @@ function clearSessionCache(sessionId?: string | null) {
 
   cachedUserIdBySession.delete(sessionId);
   ensureUserInFlightBySession.delete(sessionId);
+  void clearCachedUserIdForSession(sessionId);
 }
 
 function getUserIdForSession(
@@ -85,38 +91,62 @@ export function useDevUser(): DevUserState {
       return;
     }
 
-    const cached = cachedUserIdBySession.get(sessionId);
-    if (cached) {
-      setStatus("ready");
-      setUserId(cached);
-      setErrorMessage(null);
-      return;
-    }
-
     let cancelled = false;
 
-    setStatus("loading");
-    setErrorMessage(null);
+    const hydrateUser = async () => {
+      const memoryCachedUserId = cachedUserIdBySession.get(sessionId);
+      const persistedCachedUserId =
+        memoryCachedUserId ?? (await loadCachedUserIdForSession(sessionId));
 
-    getUserIdForSession(sessionId, () => ensureCurrentUser({}))
-      .then((resolvedUserId) => {
+      if (persistedCachedUserId) {
+        cachedUserIdBySession.set(sessionId, persistedCachedUserId);
         if (!cancelled) {
-          setUserId(resolvedUserId);
           setStatus("ready");
+          setUserId(persistedCachedUserId);
+          setErrorMessage(null);
         }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          clearSessionCache(sessionId);
-          setUserId(null);
-          setStatus("error");
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Unable to set up your user profile."
-          );
+        return;
+      }
+
+      setStatus("loading");
+      setErrorMessage(null);
+
+      try {
+        const resolvedUserId = await getUserIdForSession(sessionId, () => ensureCurrentUser({}));
+        if (cancelled) {
+          return;
         }
-      });
+
+        setUserId(resolvedUserId);
+        setStatus("ready");
+        setErrorMessage(null);
+        void saveCachedUserIdForSession(sessionId, resolvedUserId);
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        const fallbackCachedUserId = await loadCachedUserIdForSession(sessionId);
+        if (fallbackCachedUserId) {
+          cachedUserIdBySession.set(sessionId, fallbackCachedUserId);
+          setUserId(fallbackCachedUserId);
+          setStatus("ready");
+          setErrorMessage(null);
+          return;
+        }
+
+        clearSessionCache(sessionId);
+        setUserId(null);
+        setStatus("error");
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : "Unable to set up your user profile."
+        );
+      }
+    };
+
+    void hydrateUser();
 
     return () => {
       cancelled = true;

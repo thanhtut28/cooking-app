@@ -5,9 +5,12 @@ export type GrocerySection =
   | "produce"
   | "dairy"
   | "meat"
+  | "seafood"
+  | "seasoning"
   | "pantry"
   | "frozen"
   | "bakery"
+  | "uncategorized"
   | "other";
 export type IngredientClassificationSource =
   | "exact"

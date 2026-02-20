@@ -108,3 +108,36 @@ export function FridgeFilledIcon({ size, color = "white" }: IconProps) {
       </Svg>
    );
 }
+
+export function PlayArrowIcon({ size, color = "white" }: IconProps) {
+   return (
+      <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+         <Path d="M10 6L26 16L10 26V6Z" fill={color} />
+      </Svg>
+   );
+}
+
+export function StarFilledIcon({ size, color = "white" }: IconProps) {
+   return (
+      <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+         <Path d="M16 2L20 12H30L22 18L25 28L16 22L7 28L10 18L2 12H12L16 2Z" fill={color} />
+      </Svg>
+   );
+}
+
+export function PauseIcon({ size, color = "white" }: IconProps) {
+   return (
+      <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+         <Rect x={10} y={8} width={4} height={16} rx={1} fill={color} />
+         <Rect x={18} y={8} width={4} height={16} rx={1} fill={color} />
+      </Svg>
+   );
+}
+
+export function StopIcon({ size, color = "white" }: IconProps) {
+   return (
+      <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+         <Rect x={8} y={8} width={16} height={16} rx={2} fill={color} />
+      </Svg>
+   );
+}

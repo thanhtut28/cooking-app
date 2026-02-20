@@ -912,6 +912,20 @@ const getCookingMethodTheme = (method: CookingMethod) => {
          return { body: "#1DD1A1", ledge: "#10AC84" };
       case "simmering":
          return { body: "#FF6B6B", ledge: "#EE5253" };
+      case "roasting":
+         return { body: colors.accent, ledge: colors.accentDark };
+      case "braising":
+         return { body: colors.coral, ledge: colors.coralDark };
+      case "poaching":
+         return { body: colors.blue, ledge: colors.blueDark };
+      case "marinating":
+         return { body: colors.secondary, ledge: colors.secondaryDark };
+      case "resting":
+         return { body: colors.purple, ledge: colors.purpleDark };
+      case "pressure-cooking":
+         return { body: colors.blue, ledge: colors.blueDark };
+      case "slow-cooking":
+         return { body: colors.red, ledge: colors.redDark };
       default:
          return { body: colors.blue, ledge: colors.blueDark };
    }

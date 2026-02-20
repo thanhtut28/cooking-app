@@ -1,7 +1,7 @@
 export const colors = {
-   primary: "#FF6B35",
-   primaryLight: "#FF9060",
-   primaryDark: "#D84A15",
+   primary: "#FF9060",
+   primaryLight: "#ffab88ff",
+   primaryDark: "#FF6B35",
 
    secondary: "#58CC02",
    secondaryLight: "#7EDD38",
@@ -17,6 +17,7 @@ export const colors = {
 
    textPrimary: "#2B2B2B",
    textSecondary: "#777777",
+   textAccent: "#4A2E1B",
    textInverse: "#FFFFFF",
 
    error: "#FF4B4B",

@@ -6,6 +6,8 @@ import { AppState, Platform } from "react-native";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
+import { getActiveCookingTimerFromSnapshot } from "@/lib/offline/snapshot-selectors";
 import {
   endCookingLiveActivity,
   isLiveActivityAvailable,
@@ -185,13 +187,29 @@ export function useCookingTimer(
   recipeSteps: RecipeStep[]
 ): CookingTimerState {
   const { status: userStatus, userId } = useDevUser();
+  const { applySnapshotUpdate, enqueueOperation, isOnline, snapshot } = useOfflineSync();
 
   const activeTimerSession = useQuery(
     api.cookingTimers.getActiveCookingTimer.getActiveCookingTimer,
-    userStatus === "ready" && userId && recipeId
+    userStatus === "ready" && userId && recipeId && isOnline
       ? { recipeId }
       : "skip"
   );
+  const offlineTimerSession = useMemo(
+    () => (recipeId ? getActiveCookingTimerFromSnapshot(snapshot, recipeId) : null),
+    [recipeId, snapshot]
+  );
+  const hydrationTimerSession = useMemo(() => {
+    if (activeTimerSession !== undefined) {
+      return activeTimerSession;
+    }
+
+    if (!isOnline) {
+      return offlineTimerSession;
+    }
+
+    return undefined;
+  }, [activeTimerSession, isOnline, offlineTimerSession]);
 
   const upsertActiveCookingTimer = useMutation(
     api.cookingTimers.upsertActiveCookingTimer.upsertActiveCookingTimer
@@ -359,16 +377,16 @@ export function useCookingTimer(
       setHydrationPhase("waiting_timer_query");
     }
 
-    if (activeTimerSession === undefined) return;
+    if (hydrationTimerSession === undefined) return;
 
-    if (activeTimerSession) {
+    if (hydrationTimerSession) {
       const restoredState = resolveRestoredTimerState(
         recipeSteps,
         {
-          stepIndex: activeTimerSession.stepIndex,
-          timerStatus: activeTimerSession.timerStatus,
-          timerEndAtMs: activeTimerSession.timerEndAtMs,
-          pausedRemainingSeconds: activeTimerSession.pausedRemainingSeconds,
+          stepIndex: hydrationTimerSession.stepIndex,
+          timerStatus: hydrationTimerSession.timerStatus,
+          timerEndAtMs: hydrationTimerSession.timerEndAtMs,
+          pausedRemainingSeconds: hydrationTimerSession.pausedRemainingSeconds,
         },
         Date.now()
       );
@@ -383,8 +401,8 @@ export function useCookingTimer(
 
     setHydrationPhase("hydrated");
   }, [
-    activeTimerSession,
     hasHydratedTimerState,
+    hydrationTimerSession,
     hydrationPhase,
     recipeSteps,
     setStepState,
@@ -498,14 +516,85 @@ export function useCookingTimer(
 
     lastPersistSignatureRef.current = signature;
 
+    const clientUpdatedAt = Date.now();
+
+    const persistTimerLocally = async () => {
+      await applySnapshotUpdate((currentSnapshot) => {
+        const existingTimer = currentSnapshot.activeCookingTimers.find(
+          (timer) => String(timer.recipeId) === String(recipeId)
+        );
+        const nextTimer: Doc<"active_cooking_timers"> = {
+          _id:
+            existingTimer?._id ??
+            (`offline-timer-${String(recipeId)}` as Id<"active_cooking_timers">),
+          _creationTime: existingTimer?._creationTime ?? clientUpdatedAt,
+          userId: existingTimer?.userId ?? userId,
+          recipeId,
+          stepIndex: payload.stepIndex,
+          timerStatus: payload.timerStatus,
+          stepDurationSeconds: payload.stepDurationSeconds,
+          pausedRemainingSeconds: payload.pausedRemainingSeconds,
+          timerEndAtMs: payload.timerEndAtMs,
+          updatedAt: clientUpdatedAt,
+        };
+
+        return {
+          ...currentSnapshot,
+          activeCookingTimers: [
+            ...currentSnapshot.activeCookingTimers.filter(
+              (timer) => String(timer.recipeId) !== String(recipeId)
+            ),
+            nextTimer,
+          ],
+        };
+      });
+    };
+
+    if (!isOnline) {
+      void persistTimerLocally();
+      void enqueueOperation({
+        type: "upsertActiveCookingTimer",
+        dedupeKey: `upsertActiveCookingTimer:${recipeId}`,
+        payload: {
+          recipeId: String(recipeId),
+          stepIndex: payload.stepIndex,
+          timerStatus: payload.timerStatus,
+          stepDurationSeconds: payload.stepDurationSeconds,
+          pausedRemainingSeconds: payload.pausedRemainingSeconds,
+          timerEndAtMs: payload.timerEndAtMs,
+          clientUpdatedAt,
+        },
+      });
+      return;
+    }
+
     void upsertActiveCookingTimer({
       recipeId,
       ...payload,
+      clientUpdatedAt,
+    }).catch(() => {
+      void persistTimerLocally();
+      void enqueueOperation({
+        type: "upsertActiveCookingTimer",
+        dedupeKey: `upsertActiveCookingTimer:${recipeId}`,
+        payload: {
+          recipeId: String(recipeId),
+          stepIndex: payload.stepIndex,
+          timerStatus: payload.timerStatus,
+          stepDurationSeconds: payload.stepDurationSeconds,
+          pausedRemainingSeconds: payload.pausedRemainingSeconds,
+          timerEndAtMs: payload.timerEndAtMs,
+          clientUpdatedAt,
+        },
+      });
     });
   }, [
     activeStepIndex,
+    applySnapshotUpdate,
     currentStep,
+    enqueueOperation,
     hasHydratedTimerState,
+    isOnline,
     recipeId,
     stepDuration,
     timerEndAtMs,
@@ -630,9 +719,50 @@ export function useCookingTimer(
     }
 
     if (userStatus === "ready" && userId && recipeId) {
-      void clearActiveCookingTimerMutation({ recipeId });
+      const clientUpdatedAt = Date.now();
+      const clearLocalTimer = async () => {
+        await applySnapshotUpdate((currentSnapshot) => ({
+          ...currentSnapshot,
+          activeCookingTimers: currentSnapshot.activeCookingTimers.filter(
+            (timer) => String(timer.recipeId) !== String(recipeId)
+          ),
+        }));
+      };
+
+      if (!isOnline) {
+        void clearLocalTimer();
+        void enqueueOperation({
+          type: "clearActiveCookingTimer",
+          dedupeKey: `clearActiveCookingTimer:${recipeId}`,
+          payload: {
+            recipeId: String(recipeId),
+            clientUpdatedAt,
+          },
+        });
+        return;
+      }
+
+      void clearActiveCookingTimerMutation({ recipeId }).catch(() => {
+        void clearLocalTimer();
+        void enqueueOperation({
+          type: "clearActiveCookingTimer",
+          dedupeKey: `clearActiveCookingTimer:${recipeId}`,
+          payload: {
+            recipeId: String(recipeId),
+            clientUpdatedAt,
+          },
+        });
+      });
     }
-  }, [clearActiveCookingTimerMutation, recipeId, userId, userStatus]);
+  }, [
+    applySnapshotUpdate,
+    clearActiveCookingTimerMutation,
+    enqueueOperation,
+    isOnline,
+    recipeId,
+    userId,
+    userStatus,
+  ]);
 
   return {
     activeStepIndex,

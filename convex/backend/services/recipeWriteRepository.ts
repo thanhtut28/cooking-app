@@ -5,7 +5,7 @@ import type { DatabaseWriter } from "../../_generated/server";
 import { RepositoryError, formatUnknownCause } from "../errors";
 import type { NutritionEstimate, SaveRecipeInput } from "../types";
 
-export interface RecipeWriteRepository {
+export interface RecipeWriteRepositoryService {
   readonly saveImported: (
     input: SaveRecipeInput,
     createdBy: Id<"users">
@@ -20,18 +20,19 @@ export interface RecipeWriteRepository {
   ) => Effect.Effect<void, RepositoryError, never>;
 }
 
-export const RecipeWriteRepository = Context.GenericTag<RecipeWriteRepository>(
+export const RecipeWriteRepository = Context.GenericTag<RecipeWriteRepositoryService>(
   "backend/RecipeWriteRepository"
 );
 
 export function makeRecipeWriteRepositoryLayer(
   db: DatabaseWriter
-): Layer.Layer<RecipeWriteRepository> {
+): Layer.Layer<RecipeWriteRepositoryService> {
   return Layer.succeed(RecipeWriteRepository, {
     saveImported: (input, createdBy) =>
       Effect.tryPromise({
-        try: () =>
-          db.insert("recipes", {
+        try: () => {
+          const now = Date.now();
+          return db.insert("recipes", {
             title: input.title,
             description: input.description,
             ingredients: input.ingredients,
@@ -46,7 +47,9 @@ export function makeRecipeWriteRepositoryLayer(
             source: "imported",
             sourceUrl: input.sourceUrl,
             createdBy,
-          }),
+            updatedAt: now,
+          });
+        },
         catch: (cause) =>
           new RepositoryError({
             operation: "recipes.saveImported",
@@ -58,6 +61,7 @@ export function makeRecipeWriteRepositoryLayer(
         try: () =>
           db.patch(recipeId, {
             preferredServings,
+            updatedAt: Date.now(),
           }),
         catch: (cause) =>
           new RepositoryError({
@@ -70,6 +74,7 @@ export function makeRecipeWriteRepositoryLayer(
         try: () =>
           db.patch(recipeId, {
             nutrition,
+            updatedAt: Date.now(),
           }),
         catch: (cause) =>
           new RepositoryError({

@@ -1,22 +1,20 @@
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FridgeFilledIcon } from "@/components/cook/cook-icons";
-import { CookingCelebration, calculateXp } from "@/components/cook/cooking-celebration";
+import { CookingCelebration } from "@/components/cook/cooking-celebration";
 import { CookingHeader } from "@/components/cook/cooking-header";
-import { CookingStepCard } from "@/components/cook/cooking-step-card";
-import { CookingTimerDisplay } from "@/components/cook/cooking-timer-display";
 import { IngredientsBottomSheet } from "@/components/cook/ingredients-bottom-sheet";
+import { MascotCoachView } from "@/components/cook/mascot-coach-view";
+import { NarratorChatUI } from "@/components/cook/narrator-chat-ui";
 import { WaveDetectionOverlay } from "@/components/cook/wave-detection-overlay";
 import { Button } from "@/components/ui/button";
-import { ChunkyButton } from "@/components/ui/chunky";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
@@ -25,6 +23,9 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useCookingTimer } from "@/lib/hooks/use-cooking-timer";
 import { resolveMascotImageSource } from "@/lib/mascot/catalog";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
+import { getRecipeFromSnapshot } from "@/lib/offline/snapshot-selectors";
+import { getDeviceTimezone } from "@/lib/utils/device-timezone";
 import { getEffectiveServings, getScaledQuantityUnitLabel } from "@/lib/utils/servings-scale";
 
 const SWIPE_THRESHOLD = 80;
@@ -34,16 +35,32 @@ const SWIPE_SPRING_CONFIG = { damping: 20, stiffness: 200, mass: 0.8 };
 export default function FullCookingModeScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
+   const { enqueueOperation, isOnline, snapshot } = useOfflineSync();
    const { id } = useLocalSearchParams<{ id: string }>();
    const recipeId = typeof id === "string" ? (id as Id<"recipes">) : null;
+   const recordRecipeCompleted = useMutation(
+      api.gamification.recordRecipeCompleted.recordRecipeCompleted,
+   );
 
-   const recipe = useQuery(api.recipes.getRecipe.getRecipe, recipeId ? { recipeId } : "skip");
-   const activeMascot = useQuery(api.mascots.getCurrentMascot.getCurrentMascot, {});
+   const remoteRecipe = useQuery(
+      api.recipes.getRecipe.getRecipe,
+      recipeId && isOnline ? { recipeId } : "skip",
+   );
+   const recipe = useMemo(() => {
+      if (remoteRecipe !== undefined) {
+         return remoteRecipe;
+      }
+      if (!recipeId) {
+         return null;
+      }
+      return getRecipeFromSnapshot(snapshot, recipeId);
+   }, [recipeId, remoteRecipe, snapshot]);
+   const activeMascot = useQuery(
+      api.mascots.getCurrentMascot.getCurrentMascot,
+      isOnline ? {} : "skip",
+   );
    const mascotSource = useMemo(
-      () =>
-         activeMascot?.isDefault
-            ? null
-            : resolveMascotImageSource(activeMascot?.animal),
+      () => (activeMascot?.isDefault ? null : resolveMascotImageSource(activeMascot?.animal)),
       [activeMascot?.animal, activeMascot?.isDefault],
    );
 
@@ -70,6 +87,8 @@ export default function FullCookingModeScreen() {
 
    const [showCelebration, setShowCelebration] = useState(false);
    const celebrationTriggeredRef = useRef(false);
+   const [completionXpEarned, setCompletionXpEarned] = useState(0);
+   const [isRecordingCompletion, setIsRecordingCompletion] = useState(false);
    const [waveDetectionEnabled, setWaveDetectionEnabled] = useState(false);
    const [isIngredientsSheetOpen, setIsIngredientsSheetOpen] = useState(false);
 
@@ -113,27 +132,19 @@ export default function FullCookingModeScreen() {
       })
       .onEnd(event => {
          if (event.translationX < -SWIPE_THRESHOLD && canGoNext) {
-            swipeOffsetX.value = withTiming(
-               -SWIPE_EXIT_DISTANCE,
-               { duration: 150 },
-               finished => {
-                  if (!finished) return;
-                  runOnJS(triggerHaptic)();
-                  runOnJS(goNext)();
-                  swipeOffsetX.value = 0;
-               },
-            );
+            swipeOffsetX.value = withTiming(-SWIPE_EXIT_DISTANCE, { duration: 150 }, finished => {
+               if (!finished) return;
+               runOnJS(triggerHaptic)();
+               runOnJS(goNext)();
+               swipeOffsetX.value = 0;
+            });
          } else if (event.translationX > SWIPE_THRESHOLD && !isFirstStep) {
-            swipeOffsetX.value = withTiming(
-               SWIPE_EXIT_DISTANCE,
-               { duration: 150 },
-               finished => {
-                  if (!finished) return;
-                  runOnJS(triggerHaptic)();
-                  runOnJS(goPrevious)();
-                  swipeOffsetX.value = 0;
-               },
-            );
+            swipeOffsetX.value = withTiming(SWIPE_EXIT_DISTANCE, { duration: 150 }, finished => {
+               if (!finished) return;
+               runOnJS(triggerHaptic)();
+               runOnJS(goPrevious)();
+               swipeOffsetX.value = 0;
+            });
          } else {
             swipeOffsetX.value = withSpring(0, SWIPE_SPRING_CONFIG);
          }
@@ -143,15 +154,80 @@ export default function FullCookingModeScreen() {
    const isLastStepDone =
       isHydrated && isLastStep && timerRemaining !== null && timerRemaining <= 0 && !timerRunning;
 
+   const queueRecipeCompletedOffline = useCallback(
+      async (input: { clientEventId: string; occurredAt: number; timezone?: string }) => {
+         if (!recipeId) {
+            return;
+         }
+
+         await enqueueOperation({
+            type: "recordRecipeCompleted",
+            dedupeKey: `recordRecipeCompleted:${input.clientEventId}`,
+            payload: {
+               recipeId: String(recipeId),
+               clientEventId: input.clientEventId,
+               timezone: input.timezone,
+               occurredAt: input.occurredAt,
+            },
+         });
+      },
+      [enqueueOperation, recipeId],
+   );
+
+   const triggerCompletionFlow = useCallback(async () => {
+      if (!recipeId || isRecordingCompletion || celebrationTriggeredRef.current) {
+         return;
+      }
+
+      celebrationTriggeredRef.current = true;
+      setIsRecordingCompletion(true);
+      const occurredAt = Date.now();
+      const timezone = getDeviceTimezone();
+      const clientEventId = `cook-${String(recipeId)}-${occurredAt}-${Math.random()
+         .toString(36)
+         .slice(2, 8)}`;
+
+      let xpEarned = 0;
+      try {
+         if (!isOnline) {
+            await queueRecipeCompletedOffline({ clientEventId, occurredAt, timezone });
+         } else {
+            try {
+               const result = await recordRecipeCompleted({
+                  recipeId,
+                  timezone,
+                  source: "full_cook_finish",
+                  clientEventId,
+                  occurredAt,
+               });
+               xpEarned = result.xpDelta;
+            } catch {
+               await queueRecipeCompletedOffline({ clientEventId, occurredAt, timezone });
+            }
+         }
+      } finally {
+         setCompletionXpEarned(xpEarned);
+         setShowCelebration(true);
+         setIsRecordingCompletion(false);
+      }
+   }, [
+      isOnline,
+      isRecordingCompletion,
+      queueRecipeCompletedOffline,
+      recipeId,
+      recordRecipeCompleted,
+   ]);
+
    useEffect(() => {
       if (!isLastStepDone || celebrationTriggeredRef.current) return;
-      celebrationTriggeredRef.current = true;
-      setShowCelebration(true);
-   }, [isLastStepDone]);
+      void triggerCompletionFlow();
+   }, [isLastStepDone, triggerCompletionFlow]);
 
    useEffect(() => {
       celebrationTriggeredRef.current = false;
       setShowCelebration(false);
+      setCompletionXpEarned(0);
+      setIsRecordingCompletion(false);
    }, [recipeId]);
 
    const handleCelebrationDone = useCallback(() => {
@@ -163,6 +239,15 @@ export default function FullCookingModeScreen() {
       finishCooking();
       router.back();
    }, [finishCooking, router]);
+
+   const handleNarratorNext = useCallback(() => {
+      triggerHaptic();
+      goNext();
+   }, [goNext, triggerHaptic]);
+
+   const handleNarratorFinish = useCallback(() => {
+      void triggerCompletionFlow();
+   }, [triggerCompletionFlow]);
 
    if (!recipeId) {
       return (
@@ -178,7 +263,8 @@ export default function FullCookingModeScreen() {
       );
    }
 
-   if (recipe === undefined) {
+   const isRecipeLoading = isOnline && remoteRecipe === undefined && recipe === null;
+   if (isRecipeLoading) {
       return (
          <View style={[styles.centerState, { paddingTop: insets.top }]}>
             <LoadingSpinner messages={["Loading cooking mode..."]} />
@@ -186,10 +272,14 @@ export default function FullCookingModeScreen() {
       );
    }
 
-   if (recipe === null) {
+   if (!recipe) {
       return (
          <View style={[styles.centerState, { paddingTop: insets.top }]}>
-            <Text style={styles.errorText}>Recipe not found</Text>
+            <Text style={styles.errorText}>
+               {isOnline
+                  ? "Recipe not found"
+                  : "Recipe not available offline yet. Connect to sync it first."}
+            </Text>
             <Button
                title="Go Back"
                onPress={() => router.back()}
@@ -279,55 +369,36 @@ export default function FullCookingModeScreen() {
                   ]}
                   showsVerticalScrollIndicator={false}
                >
-                  {/* Zone 2: Timer Display */}
-                  <View style={styles.timerZone}>
-                     <CookingTimerDisplay
-                        method={currentMethod}
-                        methodLabel={currentMethodLabel}
-                        stepTiming={currentStepTiming}
-                        accentColor={accentColor}
-                        onToggle={toggleTimer}
-                        onReset={resetTimer}
-                     />
-                  </View>
-
-                  {/* Zone 3: Step Card */}
-                  <View style={styles.stepZone}>
-                     <CookingStepCard
-                        steps={recipeSteps}
-                        activeStepIndex={activeStepIndex}
-                        accentColor={accentColor}
-                        swipeOffsetX={swipeOffsetX}
-                     />
-                  </View>
+                  <MascotCoachView
+                     key={activeStepIndex}
+                     activeStepIndex={activeStepIndex}
+                     stepsCount={stepCount}
+                     accentColor={accentColor}
+                     method={currentMethod}
+                     methodLabel={currentMethodLabel}
+                     swipeOffsetX={swipeOffsetX}
+                     stepTiming={currentStepTiming}
+                     timerRemaining={timerRemaining}
+                     onToggleTimer={toggleTimer}
+                     onResetTimer={resetTimer}
+                  />
                </ScrollView>
             </View>
          </GestureDetector>
 
-         {/* Zone 4: Sticky Bottom Bar */}
-         <View style={[styles.stickyBottomBar, { paddingBottom: insets.bottom + spacing.md }]}>
-            <Pressable
-               onPress={toggleIngredientsSheet}
-               style={({ pressed }) => [
-                  styles.ingredientsButton,
-                  pressed && { opacity: 0.8, transform: [{ scale: 0.95 }] },
-               ]}
-            >
-               <View style={styles.ingredientsButtonLedge} />
-               <View style={styles.ingredientsButtonBody}>
-                  <FridgeFilledIcon size={24} color={colors.primary} />
-               </View>
-            </Pressable>
-
-            <View style={styles.actionButtonContainer}>
-               <ChunkyButton
-                  title="Finished Cooking"
-                  onPress={() => setShowCelebration(true)}
-                  color={colors.primary}
-                  ledgeColor={colors.primaryDark}
-                  height={56}
-               />
-            </View>
+         {/* Zone 4: Game Narrator UI */}
+         <View style={{ paddingBottom: insets.bottom, backgroundColor: colors.primary }}>
+            <NarratorChatUI
+               badgeLabel={currentMethodLabel}
+               instruction={recipeSteps[activeStepIndex]?.instruction || ""}
+               mascotSource={mascotSource}
+               accentColor={accentColor}
+               isLastStep={isLastStep}
+               canGoNext={canGoNext}
+               onNext={handleNarratorNext}
+               onFinishCooking={handleNarratorFinish}
+               onToggleIngredients={toggleIngredientsSheet}
+            />
          </View>
 
          {/* Ingredients Sheet */}
@@ -344,7 +415,7 @@ export default function FullCookingModeScreen() {
                recipeName={recipe.title}
                totalSteps={stepCount}
                cookTimeMinutes={recipe.cookTimeMinutes}
-               xpEarned={calculateXp(stepCount, recipe.cookTimeMinutes)}
+               xpEarned={completionXpEarned}
                mascotSource={mascotSource}
                onDone={handleCelebrationDone}
             />
@@ -398,50 +469,5 @@ const styles = StyleSheet.create({
       ...typography.body,
       color: colors.textSecondary,
       textAlign: "center",
-   },
-   timerZone: {
-      justifyContent: "flex-start",
-   },
-   stepZone: {
-      marginBottom: spacing.sm,
-   },
-   stickyBottomBar: {
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      backgroundColor: "white",
-      borderTopWidth: 1,
-      borderTopColor: colors.borderLight,
-      gap: spacing.md,
-   },
-   ingredientsButton: {
-      width: 56,
-      height: 56,
-   },
-   ingredientsButtonLedge: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
-      height: 52,
-      borderRadius: 16,
-      backgroundColor: "#D0D0D0",
-   },
-   ingredientsButtonBody: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 52,
-      borderRadius: 16,
-      backgroundColor: "#FFFFFF",
-      borderWidth: 1.5,
-      borderColor: "rgba(0,0,0,0.05)",
-      alignItems: "center",
-      justifyContent: "center",
-   },
-   actionButtonContainer: {
-      flex: 1,
    },
 });

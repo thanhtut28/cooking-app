@@ -24,6 +24,8 @@ function makeUserDoc(overrides: Partial<Doc<"users">> = {}): Doc<"users"> {
     cuisinePreferences: [],
     xp: 0,
     level: 1,
+    totalRecipesSaved: 0,
+    totalRecipesCompleted: 0,
     onboardingCompleted: false,
     ...overrides,
   };

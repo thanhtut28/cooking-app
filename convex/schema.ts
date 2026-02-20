@@ -7,6 +7,7 @@ export default defineSchema({
     name: v.string(),
     email: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
+    timezone: v.optional(v.string()),
     skillLevel: v.union(
       v.literal('beginner'),
       v.literal('intermediate'),
@@ -17,6 +18,9 @@ export default defineSchema({
     currentMascotId: v.optional(v.id('mascots')),
     xp: v.number(),
     level: v.number(),
+    totalRecipesSaved: v.number(),
+    totalRecipesCompleted: v.number(),
+    lastGamificationAt: v.optional(v.number()),
     onboardingCompleted: v.boolean(),
   })
     .index('by_email', ['email'])
@@ -37,9 +41,12 @@ export default defineSchema({
             v.literal('produce'),
             v.literal('dairy'),
             v.literal('meat'),
+            v.literal('seafood'),
+            v.literal('seasoning'),
             v.literal('pantry'),
             v.literal('frozen'),
             v.literal('bakery'),
+            v.literal('uncategorized'),
             v.literal('other')
           )
         ),
@@ -99,6 +106,7 @@ export default defineSchema({
     ),
     sourceUrl: v.optional(v.string()),
     createdBy: v.id('users'),
+    updatedAt: v.optional(v.number()),
   })
     .index('by_user', ['createdBy'])
     .index('by_source', ['source']),
@@ -130,27 +138,41 @@ export default defineSchema({
 
   grocery_lists: defineTable({
     name: v.string(),
+    normalizedName: v.optional(v.string()),
     userId: v.id('users'),
     isActive: v.boolean(),
-  }).index('by_user', ['userId']),
+    updatedAt: v.optional(v.number()),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_active', ['userId', 'isActive']),
 
   grocery_items: defineTable({
     listId: v.id('grocery_lists'),
     name: v.string(),
+    normalizedName: v.optional(v.string()),
     quantity: v.string(),
     unit: v.optional(v.string()),
+    iconKey: v.optional(v.string()),
     section: v.union(
       v.literal('produce'),
       v.literal('dairy'),
       v.literal('meat'),
+      v.literal('seafood'),
+      v.literal('seasoning'),
       v.literal('pantry'),
       v.literal('frozen'),
       v.literal('bakery'),
+      v.literal('uncategorized'),
       v.literal('other')
     ),
     isChecked: v.boolean(),
     sourceRecipeId: v.optional(v.id('recipes')),
-  }).index('by_list', ['listId']),
+    createdAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
+  })
+    .index('by_list', ['listId'])
+    .index('by_list_name', ['listId', 'name'])
+    .index('by_list_checked', ['listId', 'isChecked']),
 
   mascots: defineTable({
     name: v.string(),
@@ -158,18 +180,65 @@ export default defineSchema({
     personality: v.string(),
     description: v.string(),
     isSeasonal: v.boolean(),
+    seasonTag: v.optional(v.string()),
     seasonAvailable: v.optional(v.string()),
     availableFrom: v.optional(v.number()),
     availableUntil: v.optional(v.number()),
+    isRecalibrationEligible: v.boolean(),
   }),
 
   user_mascots: defineTable({
     userId: v.id('users'),
     mascotId: v.id('mascots'),
     earnedAt: v.number(),
+    unlockReason: v.union(
+      v.literal('default'),
+      v.literal('milestone'),
+      v.literal('seasonal'),
+      v.literal('manual_recalibration')
+    ),
+    seasonTag: v.optional(v.string()),
   })
     .index('by_user', ['userId'])
     .index('by_user_mascot', ['userId', 'mascotId']),
+
+  gamification_events: defineTable({
+    userId: v.id('users'),
+    eventType: v.union(
+      v.literal('recipe_saved'),
+      v.literal('recipe_completed'),
+      v.literal('cook_session_completed'),
+      v.literal('daily_active')
+    ),
+    recipeId: v.optional(v.id('recipes')),
+    occurredAt: v.number(),
+    localDate: v.string(),
+    timezone: v.string(),
+    idempotencyKey: v.string(),
+    metadata: v.optional(
+      v.object({
+        source: v.optional(v.string()),
+        clientEventId: v.optional(v.string()),
+        xpDelta: v.optional(v.number()),
+      })
+    ),
+  })
+    .index('by_user_time', ['userId', 'occurredAt'])
+    .index('by_user_type', ['userId', 'eventType'])
+    .index('by_user_recipe_type', ['userId', 'recipeId', 'eventType'])
+    .index('by_user_local_date', ['userId', 'localDate'])
+    .index('by_idempotency', ['idempotencyKey']),
+
+  user_gamification_stats: defineTable({
+    userId: v.id('users'),
+    uniqueSavedRecipeCount: v.number(),
+    uniqueCompletedRecipeCount: v.number(),
+    activeDayCount: v.number(),
+    lastActiveDate: v.optional(v.string()),
+    lastCompletionDate: v.optional(v.string()),
+    monthlyMascotRecalibrateAt: v.optional(v.number()),
+    hasMilestoneMascotUnlocked: v.boolean(),
+  }).index('by_user', ['userId']),
 
   streaks: defineTable({
     userId: v.id('users'),
@@ -188,7 +257,7 @@ export default defineSchema({
       type: v.string(),
       threshold: v.number(),
     }),
-  }),
+  }).index('by_name', ['name']),
 
   user_achievements: defineTable({
     userId: v.id('users'),

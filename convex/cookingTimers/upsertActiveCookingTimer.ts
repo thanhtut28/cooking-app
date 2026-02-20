@@ -12,13 +12,14 @@ export const upsertActiveCookingTimer = mutation({
     stepDurationSeconds: v.optional(v.number()),
     pausedRemainingSeconds: v.optional(v.number()),
     timerEndAtMs: v.optional(v.number()),
+    clientUpdatedAt: v.optional(v.number()),
   },
   returns: v.id("active_cooking_timers"),
   handler: async (ctx, args) => {
     const userId = await requireAppUserId(ctx);
     await requireOwnedRecipe(ctx, args.recipeId, userId);
 
-    const now = Date.now();
+    const now = args.clientUpdatedAt ?? Date.now();
     const timers = await ctx.db
       .query("active_cooking_timers")
       .withIndex("by_user_recipe", (q) =>

@@ -6,6 +6,7 @@ import type { ImportScreenState, ParsedRecipe } from "@/components/recipe/import
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import { getDeviceTimezone } from "@/lib/utils/device-timezone";
 import { isValidUrl } from "@/lib/utils/validate-url";
 
 interface CookbookOption {
@@ -195,6 +196,7 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
                cuisineType: parsedRecipe.cuisineType,
                imageUrl: parsedRecipe.imageUrl,
                sourceUrl: parsedRecipe.sourceUrl,
+               clientTimezone: getDeviceTimezone(),
             });
 
             await setRecipeCookbooks({

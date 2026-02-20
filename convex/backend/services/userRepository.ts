@@ -53,6 +53,12 @@ export function makeUserRepositoryLayer(
             ) {
               updates.avatarUrl = input.avatarUrl;
             }
+            if (existing.totalRecipesSaved === undefined) {
+              updates.totalRecipesSaved = 0;
+            }
+            if (existing.totalRecipesCompleted === undefined) {
+              updates.totalRecipesCompleted = 0;
+            }
 
             if (Object.keys(updates).length > 0) {
               await db.patch(existing._id, updates);
@@ -71,6 +77,8 @@ export function makeUserRepositoryLayer(
             cuisinePreferences: [],
             xp: 0,
             level: 1,
+            totalRecipesSaved: 0,
+            totalRecipesCompleted: 0,
             onboardingCompleted: false,
           });
         },

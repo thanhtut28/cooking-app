@@ -18,15 +18,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CategoryCard } from "@/components/cookbook/category-card";
 import { CookbookBottomSheet } from "@/components/cookbook/cookbook-bottom-sheet";
 import {
-   CookbookPaginationFooter,
-   CookbookStatePanel,
-} from "@/components/cookbook/cookbook-state-panel";
-import { CookbookStationaryHeader } from "@/components/cookbook/cookbook-stationary-header";
-import {
    AllRecipesIcon,
    CollectionIcon,
    QuickMealIcon,
 } from "@/components/cookbook/cookbook-icons";
+import {
+   CookbookPaginationFooter,
+   CookbookStatePanel,
+} from "@/components/cookbook/cookbook-state-panel";
+import { CookbookStationaryHeader } from "@/components/cookbook/cookbook-stationary-header";
 import { ChunkyButton } from "@/components/ui/chunky";
 import { CuisineFlagIcon } from "@/components/ui/cuisine-flag-icon";
 import { colors } from "@/constants/colors";
@@ -34,11 +34,13 @@ import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
+import { getCookbooksWithCounts } from "@/lib/offline/snapshot-selectors";
 import {
    buildSmartCategories,
    buildUserCookbookCategories,
-   type SmartCategoryFilter,
    type SmartCategory,
+   type SmartCategoryFilter,
    type UserCookbookCategory,
 } from "@/lib/utils/cookbook-categories";
 
@@ -58,6 +60,7 @@ export default function CookbookScreen() {
    const insets = useSafeAreaInsets();
    const isFocused = useIsFocused();
    const { status: userStatus, userId, errorMessage: userErrorMessage, retry } = useDevUser();
+   const { enqueueOperation, isOnline, snapshot } = useOfflineSync();
    const bannerFloatY = useSharedValue(0);
    const bannerPulse = useSharedValue(1);
    const createCookbook = useMutation(api.cookbooks.createCookbook.createCookbook);
@@ -111,7 +114,7 @@ export default function CookbookScreen() {
 
    const recipes = useQuery(
       api.recipes.listUserRecipes.listUserRecipes,
-      userStatus === "ready" && userId ? {} : "skip",
+      userStatus === "ready" && userId && isOnline ? {} : "skip",
    );
 
    const {
@@ -120,26 +123,53 @@ export default function CookbookScreen() {
       loadMore: loadMoreCookbooks,
    } = usePaginatedQuery(
       api.cookbooks.listUserCookbooksPaginated.listUserCookbooksPaginated,
-      userStatus === "ready" && userId ? {} : "skip",
+      userStatus === "ready" && userId && isOnline ? {} : "skip",
       { initialNumItems: 12 },
    );
 
-   const smartCategories = useMemo(() => buildSmartCategories(recipes ?? []), [recipes]);
+   const recipesSource = useMemo(() => {
+      if (recipes !== undefined) {
+         return recipes;
+      }
+
+      return snapshot?.recipes ?? [];
+   }, [recipes, snapshot?.recipes]);
+   const cookbookSummaries = useMemo(() => {
+      if (!isOnline) {
+         return getCookbooksWithCounts(snapshot);
+      }
+
+      if (cookbookPaginationStatus === "LoadingFirstPage" && snapshot) {
+         return getCookbooksWithCounts(snapshot);
+      }
+
+      return cookbookResults;
+   }, [cookbookPaginationStatus, cookbookResults, isOnline, snapshot]);
+
+   const smartCategories = useMemo(() => buildSmartCategories(recipesSource), [recipesSource]);
    const userCookbooks = useMemo(
-      () => buildUserCookbookCategories(cookbookResults),
-      [cookbookResults],
+      () => buildUserCookbookCategories(cookbookSummaries),
+      [cookbookSummaries],
    );
 
    const isCookbooksInitialLoading = cookbookPaginationStatus === "LoadingFirstPage";
    const isCookbooksLoadingMore = cookbookPaginationStatus === "LoadingMore";
    const canLoadMoreCookbooks = cookbookPaginationStatus === "CanLoadMore";
 
+   const hasSnapshotData = Boolean(snapshot);
    const isLoading =
       userStatus === "loading" ||
-      (userStatus === "ready" && (recipes === undefined || isCookbooksInitialLoading));
-   const isError = userStatus === "error";
-   const isReady = userStatus === "ready" && recipes !== undefined && !isCookbooksInitialLoading;
-   const isEmpty = isReady && recipes.length === 0;
+      (userStatus === "ready" &&
+         isOnline &&
+         !hasSnapshotData &&
+         (recipes === undefined || isCookbooksInitialLoading));
+   const isError =
+      userStatus === "error" || (userStatus === "ready" && !isOnline && !hasSnapshotData);
+   const isReady =
+      userStatus === "ready" &&
+      (recipes !== undefined || hasSnapshotData) &&
+      (!isOnline || !isCookbooksInitialLoading || hasSnapshotData);
+   const isEmpty = isReady && recipesSource.length === 0;
 
    function navigateToImport() {
       router.push("/recipe/import");
@@ -161,7 +191,23 @@ export default function CookbookScreen() {
 
       setIsCreatingCookbook(true);
       try {
-         await createCookbook({ name });
+         const clientUpdatedAt = Date.now();
+         if (!isOnline) {
+            await enqueueOperation({
+               type: "createCookbook",
+               dedupeKey: `createCookbook:${name.toLowerCase()}`,
+               payload: {
+                  name,
+                  clientUpdatedAt,
+               },
+            });
+            Alert.alert(
+               "Saved offline",
+               "Cookbook creation is queued and will sync once you're back online.",
+            );
+         } else {
+            await createCookbook({ name, clientUpdatedAt });
+         }
          setNewCookbookTitle("");
          setIsCreateCookbookSheetOpen(false);
       } catch (error) {
@@ -172,7 +218,7 @@ export default function CookbookScreen() {
       } finally {
          setIsCreatingCookbook(false);
       }
-   }, [createCookbook, isCreatingCookbook, newCookbookTitle]);
+   }, [createCookbook, enqueueOperation, isCreatingCookbook, isOnline, newCookbookTitle]);
 
    const navigateToCategory = useCallback(
       (filter: SmartCategoryFilter | "cookbook", value?: string, title?: string) => {

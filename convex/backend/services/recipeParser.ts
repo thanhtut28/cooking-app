@@ -178,11 +178,168 @@ function parseStructuredStepDurationSeconds(
   return undefined;
 }
 
+interface RawStepCandidate {
+  readonly instruction: string;
+  readonly structuredDurationSeconds?: number;
+}
+
+const STEP_TEXT_KEYS = ["text", "name", "description"] as const;
+const STEP_CHILD_KEYS = [
+  "itemListElement",
+  "steps",
+  "instructions",
+  "recipeInstructions",
+] as const;
+
+function normalizeStepInstruction(instruction: string): string {
+  return instruction
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanupStepPrefix(instruction: string): string {
+  return normalizeStepInstruction(instruction)
+    .replace(/^(?:step\s*)?(?:\(\d{1,3}\)|\d{1,3}[.)])\s*/i, "")
+    .replace(/^[-*•●◦▪]+\s*/, "")
+    .trim();
+}
+
+function splitInstructionText(rawInstruction: string): string[] {
+  const normalized = rawInstruction
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/[•●◦▪]/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+
+  if (!normalized) {
+    return [];
+  }
+
+  const withNumberBoundaries = normalized.replace(
+    /\s+(?=(?:step\s*)?(?:\(\d{1,3}\)|\d{1,3}[.)])\s+)/gi,
+    "\n"
+  );
+
+  return withNumberBoundaries
+    .split(/\n+/)
+    .map((chunk) => cleanupStepPrefix(chunk))
+    .filter(Boolean);
+}
+
+function toTypeValues(value: unknown): string[] {
+  if (typeof value === "string") {
+    return [value.toLowerCase()];
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.toLowerCase());
+  }
+
+  return [];
+}
+
+function isHowToStepType(stepRecord: Record<string, unknown>): boolean {
+  const types = toTypeValues(stepRecord["@type"]);
+  return types.includes("howtostep") || types.includes("howtodirection");
+}
+
+function extractTextValue(value: unknown): string | null {
+  if (typeof value === "string") {
+    const normalized = normalizeStepInstruction(value);
+    return normalized || null;
+  }
+
+  if (Array.isArray(value)) {
+    const textParts = value
+      .map((entry) => extractTextValue(entry))
+      .filter((entry): entry is string => entry !== null);
+
+    if (textParts.length === 0) {
+      return null;
+    }
+
+    return textParts.join("\n");
+  }
+
+  const record = asRecord(value);
+  if (!record) {
+    return null;
+  }
+
+  const directText = extractTextValue(record["@value"] ?? record.text ?? record.name);
+  if (directText) {
+    return directText;
+  }
+
+  return null;
+}
+
+function extractInstructionText(stepRecord: Record<string, unknown>): string | null {
+  for (const key of STEP_TEXT_KEYS) {
+    const value = extractTextValue(stepRecord[key]);
+    if (value) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function extractStepCandidates(
+  rawInstructions: unknown,
+  inheritedDurationSeconds?: number
+): RawStepCandidate[] {
+  if (typeof rawInstructions === "string") {
+    return splitInstructionText(rawInstructions).map((instruction) => ({
+      instruction,
+      structuredDurationSeconds: inheritedDurationSeconds,
+    }));
+  }
+
+  if (Array.isArray(rawInstructions)) {
+    return rawInstructions.flatMap((instructionNode) =>
+      extractStepCandidates(instructionNode, inheritedDurationSeconds)
+    );
+  }
+
+  const stepRecord = asRecord(rawInstructions);
+  if (!stepRecord) {
+    return [];
+  }
+
+  const currentDurationSeconds =
+    parseStructuredStepDurationSeconds(stepRecord) ?? inheritedDurationSeconds;
+
+  const nestedCandidates = STEP_CHILD_KEYS.flatMap((key) =>
+    extractStepCandidates(stepRecord[key], currentDurationSeconds)
+  );
+
+  const instruction = extractInstructionText(stepRecord);
+  if (!instruction) {
+    return nestedCandidates;
+  }
+
+  if (nestedCandidates.length > 0 && !isHowToStepType(stepRecord)) {
+    return nestedCandidates;
+  }
+
+  const ownCandidates = splitInstructionText(instruction).map((candidate) => ({
+    instruction: candidate,
+    structuredDurationSeconds: currentDurationSeconds,
+  }));
+
+  return [...ownCandidates, ...nestedCandidates];
+}
+
 function toRecipeStep(
   instruction: string,
   structuredDurationSeconds?: number
 ): RecipeStep | null {
-  const trimmed = instruction.trim();
+  const trimmed = normalizeStepInstruction(instruction);
   if (!trimmed) {
     return null;
   }
@@ -227,16 +384,11 @@ function hasRecipeType(value: unknown): boolean {
     return false;
   }
 
-  const typeValue = record["@type"];
-  if (typeValue === "Recipe") {
-    return true;
-  }
-
-  return Array.isArray(typeValue) && typeValue.includes("Recipe");
+  return toTypeValues(record["@type"]).includes("recipe");
 }
 
-function extractRecipeCandidates(jsonValue: unknown): Array<Record<string, unknown>> {
-  const candidates: Array<Record<string, unknown>> = [];
+function extractRecipeCandidates(jsonValue: unknown): Record<string, unknown>[] {
+  const candidates: Record<string, unknown>[] = [];
 
   if (Array.isArray(jsonValue)) {
     for (const item of jsonValue) {
@@ -267,34 +419,38 @@ function extractRecipeCandidates(jsonValue: unknown): Array<Record<string, unkno
   return candidates;
 }
 
-function parseSteps(rawInstructions: unknown): Array<RecipeStep> {
-  if (Array.isArray(rawInstructions)) {
-    return rawInstructions
-      .map((step): RecipeStep | null => {
-        if (typeof step === "string") {
-          return toRecipeStep(step);
-        }
+function parseSteps(rawInstructions: unknown): RecipeStep[] {
+  const rawCandidates = extractStepCandidates(rawInstructions);
+  const dedupedSteps: RecipeStep[] = [];
+  const stepIndexByFingerprint = new Map<string, number>();
 
-        const stepRecord = asRecord(step);
-        if (!stepRecord) {
-          return null;
-        }
+  for (const candidate of rawCandidates) {
+    const step = toRecipeStep(
+      candidate.instruction,
+      candidate.structuredDurationSeconds
+    );
+    if (!step) {
+      continue;
+    }
 
-        const instruction = String(stepRecord.text ?? stepRecord.name ?? "");
-        const structuredDurationSeconds = parseStructuredStepDurationSeconds(stepRecord);
-        return toRecipeStep(instruction, structuredDurationSeconds);
-      })
-      .filter((step): step is RecipeStep => step !== null);
+    const fingerprint = step.instruction.toLowerCase();
+    const existingIndex = stepIndexByFingerprint.get(fingerprint);
+    if (existingIndex !== undefined) {
+      const existingStep = dedupedSteps[existingIndex];
+      if (
+        existingStep.durationSeconds === undefined &&
+        step.durationSeconds !== undefined
+      ) {
+        dedupedSteps[existingIndex] = step;
+      }
+      continue;
+    }
+
+    stepIndexByFingerprint.set(fingerprint, dedupedSteps.length);
+    dedupedSteps.push(step);
   }
 
-  if (typeof rawInstructions === "string") {
-    return rawInstructions
-      .split(/\n+/)
-      .map((instruction) => toRecipeStep(instruction))
-      .filter((step): step is RecipeStep => step !== null);
-  }
-
-  return [];
+  return dedupedSteps;
 }
 
 function parseImageUrl(rawImage: unknown): string | undefined {
@@ -329,8 +485,82 @@ function parseCuisineType(rawCuisine: unknown): string | undefined {
   return undefined;
 }
 
+function parseIngredients(
+  rawIngredients: unknown
+): ParsedRecipe["ingredients"][number][] {
+  const ingredientTexts: string[] = [];
+
+  if (Array.isArray(rawIngredients)) {
+    for (const ingredientEntry of rawIngredients) {
+      if (typeof ingredientEntry === "string") {
+        ingredientTexts.push(ingredientEntry);
+        continue;
+      }
+
+      const record = asRecord(ingredientEntry);
+      if (!record) {
+        continue;
+      }
+
+      const text = extractTextValue(record.text ?? record.name);
+      if (text) {
+        ingredientTexts.push(text);
+      }
+    }
+  } else if (typeof rawIngredients === "string") {
+    ingredientTexts.push(...rawIngredients.split(/\n+/));
+  }
+
+  return ingredientTexts
+    .map((ingredient) => normalizeStepInstruction(ingredient))
+    .filter(Boolean)
+    .map((ingredient) => parseIngredientText(ingredient));
+}
+
+function parseRecipeCandidate(recipe: Record<string, unknown>): ParsedRecipe | null {
+  const title = String(recipe.name ?? "").trim();
+  const description = String(recipe.description ?? "").trim();
+  const ingredients = parseIngredients(recipe.recipeIngredient);
+  const steps = parseSteps(recipe.recipeInstructions);
+  const cookTimeMinutes = parseDuration(String(recipe.cookTime ?? recipe.totalTime ?? ""));
+  const servings = parseServings(recipe.recipeYield);
+  const imageUrl = parseImageUrl(recipe.image);
+  const cuisineType = parseCuisineType(recipe.recipeCuisine);
+
+  if (!title || ingredients.length === 0 || steps.length === 0) {
+    return null;
+  }
+
+  return {
+    title,
+    description,
+    ingredients,
+    steps,
+    cookTimeMinutes,
+    servings,
+    difficulty: inferDifficulty(steps.length, cookTimeMinutes),
+    cuisineType,
+    imageUrl,
+    sourceUrl: "",
+  };
+}
+
+function scoreRecipeCandidate(recipe: ParsedRecipe): number {
+  let score = 0;
+
+  score += Math.min(recipe.steps.length, 40) * 8;
+  score += Math.min(recipe.ingredients.length, 40) * 5;
+  score += recipe.title ? 20 : 0;
+  score += recipe.description ? 4 : 0;
+  score += recipe.imageUrl ? 3 : 0;
+  score += recipe.cookTimeMinutes > 0 ? 2 : 0;
+
+  return score;
+}
+
 function parseFromJsonLd($: cheerio.CheerioAPI): ParsedRecipe | null {
   const scripts = $('script[type="application/ld+json"]');
+  let bestCandidate: { recipe: ParsedRecipe; score: number } | null = null;
 
   for (let i = 0; i < scripts.length; i += 1) {
     const jsonText = $(scripts[i]).html();
@@ -346,50 +576,20 @@ function parseFromJsonLd($: cheerio.CheerioAPI): ParsedRecipe | null {
     }
 
     const recipes = extractRecipeCandidates(parsedJson);
-    if (recipes.length === 0) {
-      continue;
+    for (const recipeRecord of recipes) {
+      const candidate = parseRecipeCandidate(recipeRecord);
+      if (!candidate) {
+        continue;
+      }
+
+      const score = scoreRecipeCandidate(candidate);
+      if (!bestCandidate || score > bestCandidate.score) {
+        bestCandidate = { recipe: candidate, score };
+      }
     }
-
-    const recipe = recipes[0];
-    const title = String(recipe.name ?? "").trim();
-    const description = String(recipe.description ?? "").trim();
-
-    const rawIngredients = Array.isArray(recipe.recipeIngredient)
-      ? recipe.recipeIngredient
-      : [];
-
-    const ingredients = rawIngredients
-      .map((ingredient) => String(ingredient).trim())
-      .filter(Boolean)
-      .map((ingredient) => parseIngredientText(ingredient));
-
-    const steps = parseSteps(recipe.recipeInstructions);
-    const cookTimeMinutes = parseDuration(
-      String(recipe.cookTime ?? recipe.totalTime ?? "")
-    );
-    const servings = parseServings(recipe.recipeYield);
-    const imageUrl = parseImageUrl(recipe.image);
-    const cuisineType = parseCuisineType(recipe.recipeCuisine);
-
-    if (!title || ingredients.length === 0 || steps.length === 0) {
-      continue;
-    }
-
-    return {
-      title,
-      description,
-      ingredients,
-      steps,
-      cookTimeMinutes,
-      servings,
-      difficulty: inferDifficulty(steps.length, cookTimeMinutes),
-      cuisineType,
-      imageUrl,
-      sourceUrl: "",
-    };
   }
 
-  return null;
+  return bestCandidate?.recipe ?? null;
 }
 
 function parseFromHeuristics($: cheerio.CheerioAPI): ParsedRecipe | null {
@@ -409,7 +609,7 @@ function parseFromHeuristics($: cheerio.CheerioAPI): ParsedRecipe | null {
 
   const imageUrl = $('meta[property="og:image"]').attr("content") || undefined;
 
-  const ingredients: Array<ParsedRecipe["ingredients"][number]> = [];
+  const ingredients: ParsedRecipe["ingredients"][number][] = [];
   $(
     '[class*="ingredient"] li, [data-ingredient] li, .ingredients li, ul.ingredient-list li'
   ).each((_, element) => {
@@ -419,18 +619,17 @@ function parseFromHeuristics($: cheerio.CheerioAPI): ParsedRecipe | null {
     }
   });
 
-  const steps: Array<RecipeStep> = [];
+  const rawStepInstructions: string[] = [];
   $(
     '[class*="instruction"] li, [class*="direction"] li, [class*="step"] li, .instructions li, .directions li, ol.steps li'
   ).each((_, element) => {
     const text = $(element).text().trim();
     if (text.length > 10) {
-      const step = toRecipeStep(text);
-      if (step) {
-        steps.push(step);
-      }
+      rawStepInstructions.push(text);
     }
   });
+
+  const steps = parseSteps(rawStepInstructions);
 
   if (ingredients.length === 0 || steps.length === 0) {
     return null;

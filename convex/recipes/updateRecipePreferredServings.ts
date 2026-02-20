@@ -15,7 +15,14 @@ export const updateRecipePreferredServings = mutation({
   returns: recipeDocumentValidator,
   handler: async (ctx, args) => {
     const userId = await requireAppUserId(ctx);
-    await requireOwnedRecipe(ctx, args.recipeId, userId);
+    const recipe = await requireOwnedRecipe(ctx, args.recipeId, userId);
+    const recipeUpdatedAt = recipe.updatedAt ?? recipe._creationTime;
+    const requestedUpdateAt = args.clientUpdatedAt ?? Date.now();
+
+    // Last-write-wins guard for delayed offline writes.
+    if (recipeUpdatedAt > requestedUpdateAt) {
+      return recipe;
+    }
 
     return runBackendEffect(
       updateRecipePreferredServingsProgram(args.recipeId, args.preferredServings),

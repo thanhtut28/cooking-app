@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { NativeModules, Platform } from "react-native";
 
 export interface CookingLiveActivityPayload {
@@ -25,8 +26,15 @@ interface SousChefLiveActivityModule {
 
 let hasWarnedMissingModule = false;
 
+function isExpoGoClient(): boolean {
+  return (
+    Constants.appOwnership === "expo" ||
+    Constants.executionEnvironment === "storeClient"
+  );
+}
+
 function getNativeModule(): SousChefLiveActivityModule | null {
-  if (Platform.OS !== "ios") {
+  if (Platform.OS !== "ios" || isExpoGoClient()) {
     return null;
   }
 
@@ -51,7 +59,11 @@ export function isLiveActivityAvailable(): boolean {
   if (!nativeModule) {
     return false;
   }
-  return nativeModule.isSupported ? nativeModule.isSupported() : true;
+  try {
+    return nativeModule.isSupported ? nativeModule.isSupported() : true;
+  } catch {
+    return false;
+  }
 }
 
 export async function startCookingLiveActivity(

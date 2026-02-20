@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,6 +27,11 @@ import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
+import {
+   getRecipeFromSnapshot,
+   listRecipeCookbooksFromSnapshot,
+} from "@/lib/offline/snapshot-selectors";
 import { useRecipeDetailState } from "@/lib/hooks/use-recipe-detail-state";
 import {
    trackMascotNudgeInteracted,
@@ -62,19 +67,54 @@ function getSourceHost(sourceUrl: string | undefined): string | null {
 export default function RecipeDetailScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
+   const { applySnapshotUpdate, enqueueOperation, isOnline, snapshot } = useOfflineSync();
    const { id } = useLocalSearchParams<{ id: string }>();
    const recipeId = typeof id === "string" ? (id as Id<"recipes">) : null;
 
-   const recipe = useQuery(api.recipes.getRecipe.getRecipe, recipeId ? { recipeId } : "skip");
-   const availableCookbooks = useQuery(
+   const remoteRecipe = useQuery(
+      api.recipes.getRecipe.getRecipe,
+      recipeId && isOnline ? { recipeId } : "skip",
+   );
+   const remoteAvailableCookbooks = useQuery(
       api.cookbooks.listUserCookbooks.listUserCookbooks,
-      recipeId ? {} : "skip",
+      recipeId && isOnline ? {} : "skip",
    );
-   const recipeCookbooks = useQuery(
+   const remoteRecipeCookbooks = useQuery(
       api.cookbooks.listRecipeCookbooks.listRecipeCookbooks,
-      recipeId ? { recipeId } : "skip",
+      recipeId && isOnline ? { recipeId } : "skip",
    );
+   const recipe = useMemo(() => {
+      if (remoteRecipe !== undefined) {
+         return remoteRecipe;
+      }
+
+      if (!recipeId) {
+         return null;
+      }
+
+      return getRecipeFromSnapshot(snapshot, recipeId);
+   }, [recipeId, remoteRecipe, snapshot]);
+   const availableCookbooks = useMemo(() => {
+      if (remoteAvailableCookbooks !== undefined) {
+         return remoteAvailableCookbooks;
+      }
+      return snapshot?.cookbooks;
+   }, [remoteAvailableCookbooks, snapshot?.cookbooks]);
+   const recipeCookbooks = useMemo(() => {
+      if (remoteRecipeCookbooks !== undefined) {
+         return remoteRecipeCookbooks;
+      }
+
+      if (!recipeId) {
+         return undefined;
+      }
+
+      return snapshot ? listRecipeCookbooksFromSnapshot(snapshot, recipeId) : undefined;
+   }, [recipeId, remoteRecipeCookbooks, snapshot]);
    const setRecipeCookbooks = useMutation(api.cookbooks.setRecipeCookbooks.setRecipeCookbooks);
+   const addRecipeIngredientsToActiveList = useMutation(
+      api.groceries.addRecipeIngredientsToActiveList.addRecipeIngredientsToActiveList,
+   );
    const {
       checkedIngredients,
       decrementServings,
@@ -227,8 +267,46 @@ export default function RecipeDetailScreen() {
    }, [savePreferredServings]);
 
    const handleAddToGrocery = useCallback(() => {
-      // Phase 2: grocery integration
-   }, []);
+      if (!recipe) {
+         return;
+      }
+
+      void (async () => {
+         const clientUpdatedAt = Date.now();
+         try {
+            if (!isOnline) {
+               await enqueueOperation({
+                  type: "addRecipeIngredientsToActiveList",
+                  dedupeKey: `addRecipeIngredientsToActiveList:${recipe._id}`,
+                  payload: {
+                     recipeId: String(recipe._id),
+                     clientUpdatedAt,
+                  },
+               });
+               Alert.alert(
+                  "Saved offline",
+                  "Ingredients are queued and will sync to groceries once you're online.",
+               );
+               return;
+            }
+
+            const result = await addRecipeIngredientsToActiveList({
+               recipeId: recipe._id,
+               clientUpdatedAt,
+            });
+            const detail =
+               result.mergedCount > 0
+                  ? `${result.addedCount} added, ${result.mergedCount} merged.`
+                  : `${result.addedCount} added.`;
+            Alert.alert("Added to groceries", detail);
+         } catch (error) {
+            Alert.alert(
+               "Unable to add ingredients",
+               error instanceof Error ? error.message : "Please try again.",
+            );
+         }
+      })();
+   }, [addRecipeIngredientsToActiveList, enqueueOperation, isOnline, recipe]);
 
    const handleStartCooking = useCallback(() => {
       if (!recipe) {
@@ -257,9 +335,54 @@ export default function RecipeDetailScreen() {
          setIsSavingCookbookMembership(true);
          setCookbookMembershipError(null);
          try {
-            await setRecipeCookbooks({
-               recipeId: recipe._id,
-               cookbookIds: nextCookbookIds,
+            const clientUpdatedAt = Date.now();
+            if (!isOnline) {
+               await enqueueOperation({
+                  type: "setRecipeCookbooks",
+                  dedupeKey: `setRecipeCookbooks:${recipe._id}`,
+                  payload: {
+                     recipeId: String(recipe._id),
+                     cookbookIds: nextCookbookIds.map((cookbookId) => String(cookbookId)),
+                     clientUpdatedAt,
+                  },
+               });
+            } else {
+               await setRecipeCookbooks({
+                  recipeId: recipe._id,
+                  cookbookIds: nextCookbookIds,
+                  clientUpdatedAt,
+               });
+            }
+
+            await applySnapshotUpdate((currentSnapshot) => {
+               const linksWithoutRecipe = currentSnapshot.cookbookRecipeLinks.filter(
+                  (link) => String(link.recipeId) !== String(recipe._id),
+               );
+
+               const nextLinks = [
+                  ...linksWithoutRecipe,
+                  ...nextCookbookIds.map((cookbookId) => ({
+                     _id: `offline-link-${recipe._id}-${String(cookbookId)}` as Id<"cookbook_recipe_links">,
+                     _creationTime: clientUpdatedAt,
+                     userId:
+                        currentSnapshot.cookbooks[0]?.userId ??
+                        currentSnapshot.recipes[0]?.createdBy ??
+                        recipe.createdBy,
+                     cookbookId,
+                     recipeId: recipe._id,
+                     createdAt: clientUpdatedAt,
+                  })),
+               ];
+
+               return {
+                  ...currentSnapshot,
+                  cookbookRecipeLinks: nextLinks,
+                  recipes: currentSnapshot.recipes.map((snapshotRecipe) =>
+                     String(snapshotRecipe._id) === String(recipe._id)
+                        ? { ...snapshotRecipe, updatedAt: clientUpdatedAt }
+                        : snapshotRecipe,
+                  ),
+               };
             });
          } catch (error) {
             setCookbookMembershipError(
@@ -269,14 +392,16 @@ export default function RecipeDetailScreen() {
             setIsSavingCookbookMembership(false);
          }
       },
-      [recipe, setRecipeCookbooks],
+      [applySnapshotUpdate, enqueueOperation, isOnline, recipe, setRecipeCookbooks],
    );
 
    const toggleCookbookMembership = useCallback(
       (cookbookId: Id<"cookbooks">) => {
          setSelectedCookbookIds(current => {
             const exists = current.some(id => id === cookbookId);
-            const next = exists ? current.filter(id => id !== cookbookId) : [...current, cookbookId];
+            const next = exists
+               ? current.filter(id => id !== cookbookId)
+               : [...current, cookbookId];
             void persistCookbookMembership(next);
             return next;
          });
@@ -372,7 +497,10 @@ export default function RecipeDetailScreen() {
             recipeIngredientCount > 0 &&
             (currentCheckedCount === recipeIngredientCount ||
                currentCheckedCount === Math.ceil(recipeIngredientCount / 2));
-         void emitMascotNudge(isMilestone ? "streak_milestone" : "ingredients_review", "ingredients");
+         void emitMascotNudge(
+            isMilestone ? "streak_milestone" : "ingredients_review",
+            "ingredients",
+         );
       }
 
       previousCheckedIngredientsRef.current = currentCheckedCount;
@@ -444,7 +572,8 @@ export default function RecipeDetailScreen() {
       );
    }
 
-   if (recipe === undefined) {
+   const isRecipeLoading = isOnline && remoteRecipe === undefined && recipe === null;
+   if (isRecipeLoading) {
       return (
          <View style={[styles.loadingContainer, { paddingTop: insets.top }]}>
             <LoadingSpinner messages={["Loading recipe..."]} />
@@ -452,10 +581,14 @@ export default function RecipeDetailScreen() {
       );
    }
 
-   if (recipe === null) {
+   if (!recipe) {
       return (
          <View style={[styles.loadingContainer, { paddingTop: insets.top }]}>
-            <Text style={styles.errorText}>Recipe not found</Text>
+            <Text style={styles.errorText}>
+               {isOnline
+                  ? "Recipe not found"
+                  : "Recipe not available offline yet. Connect to sync it first."}
+            </Text>
             <ChunkyButton
                title="Go Back"
                onPress={handleBack}
@@ -472,7 +605,11 @@ export default function RecipeDetailScreen() {
       <View style={styles.container}>
          <View style={styles.fixedBannerContainer}>
             {recipe.imageUrl ? (
-               <Image source={{ uri: recipe.imageUrl }} style={styles.heroImage} contentFit="cover" />
+               <Image
+                  source={{ uri: recipe.imageUrl }}
+                  style={styles.heroImage}
+                  contentFit="cover"
+               />
             ) : (
                <ImagePlaceholder />
             )}
@@ -528,24 +665,19 @@ export default function RecipeDetailScreen() {
                   />
                </Animated.View>
 
-               <Animated.View entering={FadeInUp.duration(600).delay(100)} style={styles.featureCardSection}>
-                  <RecipeDetailFeatureSection
-                     heroNudge={heroNudge}
-                     isMascotNudgesEnabled={isMascotNudgesEnabled}
-                     onHeroNudgePress={handleHeroNudgePress}
-                     cookTimeMinutes={recipe.cookTimeMinutes}
-                     displayServings={displayServings}
-                     xpEstimate={xpEstimate}
-                  />
-               </Animated.View>
-
                {hasAssignedCookbooks ? (
-                  <Animated.View entering={FadeInUp.duration(600).delay(180)} style={styles.sectionContainer}>
+                  <Animated.View
+                     entering={FadeInUp.duration(600).delay(180)}
+                     style={styles.sectionContainer}
+                  >
                      <RecipeDetailCookbookShelf cookbooks={assignedCookbooks} />
                   </Animated.View>
                ) : null}
 
-               <Animated.View entering={FadeInUp.duration(600).delay(210)} style={styles.sectionContainer}>
+               <Animated.View
+                  entering={FadeInUp.duration(600).delay(210)}
+                  style={styles.sectionContainer}
+               >
                   <RecipeDetailPortionControl
                      displayServings={displayServings}
                      decrementDisabled={isSavingServings || displayServings <= 1}
@@ -559,7 +691,24 @@ export default function RecipeDetailScreen() {
                   />
                </Animated.View>
 
-               <Animated.View entering={FadeInUp.duration(600).delay(240)} style={styles.sectionContainer}>
+               <Animated.View
+                  entering={FadeInUp.duration(600).delay(100)}
+                  style={styles.featureCardSection}
+               >
+                  <RecipeDetailFeatureSection
+                     heroNudge={heroNudge}
+                     isMascotNudgesEnabled={isMascotNudgesEnabled}
+                     onHeroNudgePress={handleHeroNudgePress}
+                     cookTimeMinutes={recipe.cookTimeMinutes}
+                     displayServings={displayServings}
+                     xpEstimate={xpEstimate}
+                  />
+               </Animated.View>
+
+               <Animated.View
+                  entering={FadeInUp.duration(600).delay(240)}
+                  style={styles.sectionContainer}
+               >
                   <RecipeDetailIngredientsSection
                      ingredients={recipe.ingredients}
                      checkedIngredients={checkedIngredients}
@@ -568,7 +717,10 @@ export default function RecipeDetailScreen() {
                   />
                </Animated.View>
 
-               <Animated.View entering={FadeInUp.duration(600).delay(270)} style={styles.sectionContainer}>
+               <Animated.View
+                  entering={FadeInUp.duration(600).delay(270)}
+                  style={styles.sectionContainer}
+               >
                   <RecipeDetailStepsSection
                      steps={recipe.steps}
                      inferredMethods={inferredMethods}
@@ -577,7 +729,10 @@ export default function RecipeDetailScreen() {
                   />
                </Animated.View>
 
-               <Animated.View entering={FadeInUp.duration(600).delay(300)} style={styles.sectionContainer}>
+               <Animated.View
+                  entering={FadeInUp.duration(600).delay(300)}
+                  style={styles.sectionContainer}
+               >
                   <NutritionSection
                      nutrition={recipe.nutrition}
                      baseServings={recipe.servings}

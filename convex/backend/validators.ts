@@ -27,9 +27,12 @@ export const grocerySectionValidator = v.union(
   v.literal("produce"),
   v.literal("dairy"),
   v.literal("meat"),
+  v.literal("seafood"),
+  v.literal("seasoning"),
   v.literal("pantry"),
   v.literal("frozen"),
   v.literal("bakery"),
+  v.literal("uncategorized"),
   v.literal("other")
 );
 
@@ -88,6 +91,7 @@ export const saveRecipeArgs = {
   imageUrl: v.optional(v.string()),
   nutrition: v.optional(nutritionEstimateValidator),
   sourceUrl: v.optional(v.string()),
+  clientTimezone: v.optional(v.string()),
 };
 
 export const parsedRecipeValidator = v.object({
@@ -122,6 +126,7 @@ export const recipeDocumentValidator = v.object({
   source: recipeSourceValidator,
   sourceUrl: v.optional(v.string()),
   createdBy: v.id("users"),
+  updatedAt: v.optional(v.number()),
 });
 
 export const recipeDocumentOrNullValidator = v.union(
@@ -132,6 +137,7 @@ export const recipeDocumentOrNullValidator = v.union(
 export const updateRecipePreferredServingsArgs = {
   recipeId: v.id("recipes"),
   preferredServings: v.number(),
+  clientUpdatedAt: v.optional(v.number()),
 };
 
 export const cookbookDocumentValidator = v.object({
@@ -168,8 +174,10 @@ export const groceryListDocumentValidator = v.object({
   _id: v.id("grocery_lists"),
   _creationTime: v.number(),
   name: v.string(),
+  normalizedName: v.optional(v.string()),
   userId: v.id("users"),
   isActive: v.boolean(),
+  updatedAt: v.optional(v.number()),
 });
 
 export const groceryItemDocumentValidator = v.object({
@@ -177,11 +185,49 @@ export const groceryItemDocumentValidator = v.object({
   _creationTime: v.number(),
   listId: v.id("grocery_lists"),
   name: v.string(),
+  normalizedName: v.optional(v.string()),
   quantity: v.string(),
   unit: v.optional(v.string()),
+  iconKey: v.optional(v.string()),
   section: grocerySectionValidator,
   isChecked: v.boolean(),
   sourceRecipeId: v.optional(v.id("recipes")),
+  createdAt: v.optional(v.number()),
+  updatedAt: v.optional(v.number()),
+});
+
+export const groceryListSummaryValidator = v.object({
+  _id: v.id("grocery_lists"),
+  _creationTime: v.number(),
+  name: v.string(),
+  normalizedName: v.optional(v.string()),
+  userId: v.id("users"),
+  isActive: v.boolean(),
+  updatedAt: v.optional(v.number()),
+  itemCount: v.number(),
+});
+
+export const ingredientCatalogSuggestionValidator = v.object({
+  canonicalName: v.string(),
+  iconKey: v.string(),
+  section: grocerySectionValidator,
+  aliases: v.array(v.string()),
+  matchSource: v.union(
+    v.literal("canonical_prefix"),
+    v.literal("canonical_substring"),
+    v.literal("alias_prefix"),
+    v.literal("alias_substring"),
+    v.literal("token_prefix")
+  ),
+  matchText: v.string(),
+});
+
+export const ingredientCatalogEntryValidator = v.object({
+  canonicalName: v.string(),
+  iconKey: v.string(),
+  section: grocerySectionValidator,
+  aliases: v.array(v.string()),
+  keywords: v.array(v.string()),
 });
 
 export const cookingTimerStatusValidator = v.union(
@@ -209,6 +255,17 @@ export const activeCookingTimerDocumentOrNullValidator = v.union(
   v.null()
 );
 
+export const offlineSnapshotValidator = v.object({
+  recipes: v.array(recipeDocumentValidator),
+  cookbooks: v.array(cookbookDocumentValidator),
+  cookbookRecipeLinks: v.array(cookbookRecipeLinkDocumentValidator),
+  groceryLists: v.array(groceryListDocumentValidator),
+  groceryItems: v.array(groceryItemDocumentValidator),
+  ingredientCatalog: v.array(ingredientCatalogEntryValidator),
+  activeCookingTimers: v.array(activeCookingTimerDocumentValidator),
+  pulledAt: v.number(),
+});
+
 export const mascotDocumentValidator = v.object({
   _id: v.id("mascots"),
   _creationTime: v.number(),
@@ -217,9 +274,11 @@ export const mascotDocumentValidator = v.object({
   personality: v.string(),
   description: v.string(),
   isSeasonal: v.boolean(),
+  seasonTag: v.optional(v.string()),
   seasonAvailable: v.optional(v.string()),
   availableFrom: v.optional(v.number()),
   availableUntil: v.optional(v.number()),
+  isRecalibrationEligible: v.boolean(),
 });
 
 export const userMascotDocumentValidator = v.object({
@@ -228,6 +287,116 @@ export const userMascotDocumentValidator = v.object({
   userId: v.id("users"),
   mascotId: v.id("mascots"),
   earnedAt: v.number(),
+  unlockReason: v.union(
+    v.literal("default"),
+    v.literal("milestone"),
+    v.literal("seasonal"),
+    v.literal("manual_recalibration")
+  ),
+  seasonTag: v.optional(v.string()),
+});
+
+export const gamificationEventTypeValidator = v.union(
+  v.literal("recipe_saved"),
+  v.literal("recipe_completed"),
+  v.literal("cook_session_completed"),
+  v.literal("daily_active")
+);
+
+export const gamificationEventMetadataValidator = v.object({
+  source: v.optional(v.string()),
+  clientEventId: v.optional(v.string()),
+  xpDelta: v.optional(v.number()),
+});
+
+export const gamificationEventDocumentValidator = v.object({
+  _id: v.id("gamification_events"),
+  _creationTime: v.number(),
+  userId: v.id("users"),
+  eventType: gamificationEventTypeValidator,
+  recipeId: v.optional(v.id("recipes")),
+  occurredAt: v.number(),
+  localDate: v.string(),
+  timezone: v.string(),
+  idempotencyKey: v.string(),
+  metadata: v.optional(gamificationEventMetadataValidator),
+});
+
+export const userGamificationStatsDocumentValidator = v.object({
+  _id: v.id("user_gamification_stats"),
+  _creationTime: v.number(),
+  userId: v.id("users"),
+  uniqueSavedRecipeCount: v.number(),
+  uniqueCompletedRecipeCount: v.number(),
+  activeDayCount: v.number(),
+  lastActiveDate: v.optional(v.string()),
+  lastCompletionDate: v.optional(v.string()),
+  monthlyMascotRecalibrateAt: v.optional(v.number()),
+  hasMilestoneMascotUnlocked: v.boolean(),
+});
+
+export const userGamificationStatsDocumentOrNullValidator = v.union(
+  userGamificationStatsDocumentValidator,
+  v.null()
+);
+
+export const gamificationProcessingResultValidator = v.object({
+  accepted: v.boolean(),
+  eventType: v.union(v.literal("recipe_saved"), v.literal("cook_session_completed")),
+  xpDelta: v.number(),
+  totalXp: v.number(),
+  level: v.number(),
+  leveledUp: v.boolean(),
+  streakCurrent: v.number(),
+  streakLongest: v.number(),
+  activeDayRecorded: v.boolean(),
+  uniqueSavedRecipeCount: v.number(),
+  uniqueCompletedRecipeCount: v.number(),
+  activeDayCount: v.number(),
+  unlockedAchievementIds: v.array(v.id("achievements")),
+  unlockedAchievementNames: v.array(v.string()),
+  mascotUnlocked: v.boolean(),
+  unlockedMascotId: v.union(v.id("mascots"), v.null()),
+  localDate: v.string(),
+  timezone: v.string(),
+});
+
+export const gamificationProfileSummaryValidator = v.object({
+  xp: v.number(),
+  level: v.number(),
+  nextLevelXp: v.number(),
+  currentStreak: v.number(),
+  longestStreak: v.number(),
+  activeDayCount: v.number(),
+  uniqueSavedRecipeCount: v.number(),
+  uniqueCompletedRecipeCount: v.number(),
+  totalRecipesSaved: v.number(),
+  totalRecipesCompleted: v.number(),
+  hasMilestoneMascotUnlocked: v.boolean(),
+  lastActiveDate: v.optional(v.string()),
+  lastCompletionDate: v.optional(v.string()),
+  timezone: v.optional(v.string()),
+});
+
+export const achievementProgressItemValidator = v.object({
+  achievementId: v.id("achievements"),
+  name: v.string(),
+  description: v.string(),
+  category: v.string(),
+  requirementType: v.string(),
+  threshold: v.number(),
+  progress: v.number(),
+  unlocked: v.boolean(),
+  earnedAt: v.optional(v.number()),
+  claimed: v.optional(v.boolean()),
+});
+
+export const achievementProgressListValidator = v.array(achievementProgressItemValidator);
+
+export const mascotRecalibrationResultValidator = v.object({
+  currentMascotId: v.id("mascots"),
+  nextAvailableAt: v.number(),
+  grantedOwnership: v.boolean(),
 });
 
 export const streakDocumentValidator = v.object({
@@ -318,6 +487,7 @@ export const userDocumentValidator = v.object({
   name: v.string(),
   email: v.optional(v.string()),
   avatarUrl: v.optional(v.string()),
+  timezone: v.optional(v.string()),
   skillLevel: v.union(
     v.literal("beginner"),
     v.literal("intermediate"),
@@ -328,6 +498,9 @@ export const userDocumentValidator = v.object({
   currentMascotId: v.optional(v.id("mascots")),
   xp: v.number(),
   level: v.number(),
+  totalRecipesSaved: v.number(),
+  totalRecipesCompleted: v.number(),
+  lastGamificationAt: v.optional(v.number()),
   onboardingCompleted: v.boolean(),
 });
 

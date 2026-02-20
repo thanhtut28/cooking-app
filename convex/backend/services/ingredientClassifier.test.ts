@@ -41,7 +41,7 @@ describe("IngredientClassifierLive", () => {
       quantity: "1",
     });
 
-    expect(result.section).toBe("other");
+    expect(result.section).toBe("uncategorized");
     expect(result.iconKey).toBe("other");
     expect(result.classificationSource).toBe("fallback");
     expect(result.classificationConfidence).toBeGreaterThan(0);

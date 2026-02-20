@@ -11,10 +11,10 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
 
+import { MyChefIcon } from "@/components/ui/tab-icons/my-chef-icon";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
-import { MyChefIcon } from "@/components/ui/tab-icons/my-chef-icon";
 
 interface CookingHeaderProps {
    recipeTitle: string;

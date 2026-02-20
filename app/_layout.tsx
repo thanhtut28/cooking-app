@@ -2,6 +2,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ConvexProviderWithAuth, ConvexReactClient, useMutation } from "convex/react";
+import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
@@ -12,6 +13,8 @@ import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
+import { OfflineSyncProvider } from "@/lib/offline/offline-sync-context";
+import { loadCachedUserIdForSession } from "@/lib/offline/storage";
 
 const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
   unsavedChangesWarning: false,
@@ -102,8 +105,31 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
           router.replace("/(tabs)");
         }
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (cancelled) {
+          return;
+        }
+
+        const cachedUserId = sessionId
+          ? await loadCachedUserIdForSession(sessionId).catch(() => null)
+          : null;
+        const networkState = await Network.getNetworkStateAsync().catch(() => null);
+        if (cancelled) {
+          return;
+        }
+        const isOffline = Boolean(
+          networkState &&
+            (networkState.isInternetReachable === false ||
+              networkState.isConnected === false)
+        );
+
+        if (sessionId && cachedUserId && isOffline) {
+          setEnsuredSessionId(sessionId);
+          setIsEnsuringUser(false);
+          setErrorMessage(null);
+          if (pathname === "/auth") {
+            router.replace("/(tabs)");
+          }
           return;
         }
 
@@ -173,13 +199,15 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.gestureRoot}>
       <ConvexProviderWithAuth client={convex} useAuth={useAuthFromBetterAuth}>
         <AuthBootstrap>
-          <Stack>
-            <Stack.Screen name="auth" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="cook" options={{ headerShown: false }} />
-            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-            <Stack.Screen name="recipe" options={{ headerShown: false }} />
-          </Stack>
+          <OfflineSyncProvider>
+            <Stack>
+              <Stack.Screen name="auth" options={{ headerShown: false }} />
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="cook" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              <Stack.Screen name="recipe" options={{ headerShown: false }} />
+            </Stack>
+          </OfflineSyncProvider>
         </AuthBootstrap>
         <StatusBar style="dark" />
       </ConvexProviderWithAuth>

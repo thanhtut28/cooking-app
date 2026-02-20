@@ -8,6 +8,7 @@ import { normalizeCookbookKey, validateCookbookName } from "./_shared";
 export const createCookbook = mutation({
   args: {
     name: v.string(),
+    clientUpdatedAt: v.optional(v.number()),
   },
   returns: cookbookDocumentValidator,
   handler: async (ctx, args) => {
@@ -29,7 +30,7 @@ export const createCookbook = mutation({
       });
     }
 
-    const now = Date.now();
+    const now = args.clientUpdatedAt ?? Date.now();
     const cookbookId = await ctx.db.insert("cookbooks", {
       name,
       normalizedName,

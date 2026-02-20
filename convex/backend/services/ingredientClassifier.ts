@@ -14,12 +14,42 @@ interface ClassifiedIngredientFields {
   readonly classificationSource: IngredientClassificationSource;
 }
 
-interface IngredientCatalogEntry {
+export interface IngredientCatalogEntry {
   readonly canonicalName: string;
   readonly iconKey: string;
   readonly section: GrocerySection;
   readonly aliases: ReadonlyArray<string>;
   readonly keywords: ReadonlyArray<string>;
+}
+
+export interface IngredientCatalogSnapshotEntry {
+  readonly canonicalName: string;
+  readonly iconKey: string;
+  readonly section: GrocerySection;
+  readonly aliases: ReadonlyArray<string>;
+  readonly keywords: ReadonlyArray<string>;
+}
+
+export interface IngredientCatalogSuggestion {
+  readonly canonicalName: string;
+  readonly iconKey: string;
+  readonly section: GrocerySection;
+  readonly aliases: ReadonlyArray<string>;
+  readonly matchSource:
+    | "canonical_prefix"
+    | "canonical_substring"
+    | "alias_prefix"
+    | "alias_substring"
+    | "token_prefix";
+  readonly matchText: string;
+}
+
+export interface IngredientClassificationResult {
+  readonly normalizedName: string;
+  readonly iconKey: string;
+  readonly section: GrocerySection;
+  readonly classificationSource: IngredientClassificationSource;
+  readonly classificationConfidence: number;
 }
 
 interface IngredientClassifier {
@@ -1113,6 +1143,54 @@ const CATALOG: ReadonlyArray<IngredientCatalogEntry> = [
   },
 ];
 
+const SEAFOOD_CANONICAL_NAMES = new Set([
+  "cod",
+  "salmon",
+  "tuna",
+  "fish",
+  "shrimp",
+  "scallop",
+  "squid",
+  "crab",
+  "clam",
+  "lobster",
+  "octopus",
+]);
+
+const SEASONING_CANONICAL_NAMES = new Set([
+  "herbs",
+  "spice",
+  "vanilla",
+  "mustard",
+  "ketchup",
+  "vinegar",
+  "oil",
+  "sugar",
+  "salt",
+  "soy sauce",
+  "sauce",
+]);
+
+function resolveCatalogSection(entry: IngredientCatalogEntry): GrocerySection {
+  if (SEAFOOD_CANONICAL_NAMES.has(entry.canonicalName)) {
+    return "seafood";
+  }
+  if (SEASONING_CANONICAL_NAMES.has(entry.canonicalName)) {
+    return "seasoning";
+  }
+  return entry.section;
+}
+
+export function listIngredientCatalog(): ReadonlyArray<IngredientCatalogSnapshotEntry> {
+  return CATALOG.map((entry) => ({
+    canonicalName: entry.canonicalName,
+    iconKey: entry.iconKey,
+    section: resolveCatalogSection(entry),
+    aliases: entry.aliases,
+    keywords: entry.keywords,
+  }));
+}
+
 const LOOKUP = new Map<
   string,
   { entry: IngredientCatalogEntry; source: "exact" | "alias" }
@@ -1323,7 +1401,7 @@ function fromCatalogEntry(
   return {
     normalizedName: entry.canonicalName,
     iconKey: entry.iconKey,
-    section: entry.section,
+    section: resolveCatalogSection(entry),
     classificationSource,
     classificationConfidence: confidence,
   };
@@ -1382,7 +1460,7 @@ function classifyIngredientName(name: string): ClassifiedIngredientFields {
     return {
       normalizedName: "unknown ingredient",
       iconKey: "other",
-      section: "other",
+      section: "uncategorized",
       classificationSource: "fallback",
       classificationConfidence: 0.2,
     };
@@ -1391,10 +1469,134 @@ function classifyIngredientName(name: string): ClassifiedIngredientFields {
   return {
     normalizedName: normalized,
     iconKey: "other",
-    section: "other",
+    section: "uncategorized",
     classificationSource: "fallback",
     classificationConfidence: 0.25,
   };
+}
+
+export function classifyIngredientNameForCatalog(name: string): IngredientClassificationResult {
+  const classified = classifyIngredientName(name);
+  return {
+    normalizedName: classified.normalizedName,
+    iconKey: classified.iconKey,
+    section: classified.section,
+    classificationSource: classified.classificationSource,
+    classificationConfidence: classified.classificationConfidence,
+  };
+}
+
+interface CatalogMatch {
+  readonly matchSource: IngredientCatalogSuggestion["matchSource"];
+  readonly matchText: string;
+  readonly score: number;
+}
+
+function findCatalogMatch(
+  query: string,
+  queryTokens: ReadonlyArray<string>,
+  candidate: string,
+  isAlias: boolean
+): CatalogMatch | null {
+  const normalizedCandidate = normalizePhrase(candidate);
+  if (!normalizedCandidate) {
+    return null;
+  }
+
+  const tokenPrefixNeedle = queryTokens[0];
+  const candidateTokens = normalizedCandidate.split(/\s+/).filter(Boolean);
+
+  if (normalizedCandidate.startsWith(query)) {
+    return {
+      matchSource: isAlias ? "alias_prefix" : "canonical_prefix",
+      matchText: candidate,
+      score: (isAlias ? 350 : 500) - Math.min(normalizedCandidate.length, 80),
+    };
+  }
+
+  if (
+    tokenPrefixNeedle &&
+    tokenPrefixNeedle.length >= 2 &&
+    candidateTokens.some((token) => token.startsWith(tokenPrefixNeedle))
+  ) {
+    return {
+      matchSource: "token_prefix",
+      matchText: candidate,
+      score: (isAlias ? 270 : 330) - Math.min(normalizedCandidate.length, 80),
+    };
+  }
+
+  if (normalizedCandidate.includes(query)) {
+    return {
+      matchSource: isAlias ? "alias_substring" : "canonical_substring",
+      matchText: candidate,
+      score: (isAlias ? 210 : 260) - Math.min(normalizedCandidate.length, 80),
+    };
+  }
+
+  return null;
+}
+
+export function searchIngredientCatalog(
+  rawQuery: string,
+  rawLimit = 20
+): ReadonlyArray<IngredientCatalogSuggestion> {
+  const limit = Math.max(1, Math.min(rawLimit, 50));
+  const query = normalizePhrase(rawQuery);
+  if (!query) {
+    return listIngredientCatalog()
+      .slice(0, limit)
+      .map((entry) => ({
+        canonicalName: entry.canonicalName,
+        iconKey: entry.iconKey,
+        section: entry.section,
+        aliases: entry.aliases,
+        matchSource: "canonical_prefix",
+        matchText: entry.canonicalName,
+      }));
+  }
+
+  const queryTokens = query.split(/\s+/).filter(Boolean);
+
+  const matches = CATALOG.map((entry) => {
+    const candidates = [
+      findCatalogMatch(query, queryTokens, entry.canonicalName, false),
+      ...entry.aliases.map((alias) => findCatalogMatch(query, queryTokens, alias, true)),
+    ].filter((candidate): candidate is CatalogMatch => Boolean(candidate));
+
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const best = candidates.reduce((accumulator, current) =>
+      current.score > accumulator.score ? current : accumulator
+    );
+
+    return {
+      canonicalName: entry.canonicalName,
+      iconKey: entry.iconKey,
+      section: resolveCatalogSection(entry),
+      aliases: entry.aliases,
+      matchSource: best.matchSource,
+      matchText: best.matchText,
+      score: best.score,
+    };
+  }).filter(
+    (
+      candidate
+    ): candidate is IngredientCatalogSuggestion & {
+      readonly score: number;
+    } => Boolean(candidate)
+  );
+
+  return matches
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        left.canonicalName.localeCompare(right.canonicalName)
+    )
+    .slice(0, limit)
+    .map(({ score: _score, ...suggestion }) => suggestion);
 }
 
 function classifyIngredient(ingredient: RecipeIngredient): RecipeIngredient {

@@ -5,6 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { inferCookingMethod } from "@/lib/utils/infer-cooking-method";
 import type { CookingMethod } from "@/lib/utils/infer-cooking-method";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
 import { getEffectiveServings, getScaledQuantityUnitLabel } from "@/lib/utils/servings-scale";
 
 type RecipeDoc = Doc<"recipes">;
@@ -28,6 +29,7 @@ interface UseRecipeDetailStateResult {
 export function useRecipeDetailState(
    recipe: RecipeDoc | null | undefined,
 ): UseRecipeDetailStateResult {
+   const { applySnapshotUpdate, enqueueOperation, isOnline } = useOfflineSync();
    const ensureRecipeNutrition = useMutation(
       api.recipes.ensureRecipeNutrition.ensureRecipeNutrition,
    );
@@ -124,10 +126,38 @@ export function useRecipeDetailState(
       setNutritionError(null);
       setIsNutritionLoading(true);
       try {
-         await updateRecipePreferredServings({
-            recipeId: recipe._id,
-            preferredServings: displayServings,
-         });
+         const clientUpdatedAt = Date.now();
+
+         if (!isOnline) {
+            await enqueueOperation({
+               type: "updateRecipePreferredServings",
+               dedupeKey: `updateRecipePreferredServings:${recipe._id}`,
+               payload: {
+                  recipeId: String(recipe._id),
+                  preferredServings: displayServings,
+                  clientUpdatedAt,
+               },
+            });
+         } else {
+            await updateRecipePreferredServings({
+               recipeId: recipe._id,
+               preferredServings: displayServings,
+               clientUpdatedAt,
+            });
+         }
+
+         await applySnapshotUpdate((currentSnapshot) => ({
+            ...currentSnapshot,
+            recipes: currentSnapshot.recipes.map((snapshotRecipe) =>
+               String(snapshotRecipe._id) === String(recipe._id)
+                  ? {
+                       ...snapshotRecipe,
+                       preferredServings: displayServings,
+                       updatedAt: clientUpdatedAt,
+                    }
+                  : snapshotRecipe,
+            ),
+         }));
       } catch {
          setServingsError("Could not update servings. Please try again.");
       } finally {
@@ -136,7 +166,10 @@ export function useRecipeDetailState(
       }
    }, [
       displayServings,
+      applySnapshotUpdate,
+      enqueueOperation,
       hasPendingServingChanges,
+      isOnline,
       isSavingServings,
       recipe,
       updateRecipePreferredServings,

@@ -4,7 +4,17 @@ export interface ParsedRecipeIngredient {
    unit?: string;
    normalizedName?: string;
    iconKey?: string;
-   section?: "produce" | "dairy" | "meat" | "pantry" | "frozen" | "bakery" | "other";
+   section?:
+      | "produce"
+      | "dairy"
+      | "meat"
+      | "seafood"
+      | "seasoning"
+      | "pantry"
+      | "frozen"
+      | "bakery"
+      | "uncategorized"
+      | "other";
    classificationConfidence?: number;
    classificationSource?: "exact" | "alias" | "token" | "fallback";
 }

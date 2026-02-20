@@ -1,13 +1,7 @@
 import { usePaginatedQuery } from "convex/react";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect } from "react";
-import {
-   ActivityIndicator,
-   FlatList,
-   StyleSheet,
-   Text,
-   View,
-} from "react-native";
+import { useCallback, useEffect, useMemo } from "react";
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import Animated, {
    Easing,
    useAnimatedStyle,
@@ -28,17 +22,24 @@ import { typography } from "@/constants/typography";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
+import { useOfflineSync } from "@/lib/offline/offline-sync-context";
+import { listCookbookRecipesFromSnapshot } from "@/lib/offline/snapshot-selectors";
 import {
    getCookbookScreenTitle,
    getFirstParam,
    parseCookbookFilter,
 } from "@/lib/utils/cookbook-screen";
-import { getCuisineCountryMeta, getCuisineDisplayName } from "@/lib/utils/cuisine-country";
+import {
+   getCuisineCountryMeta,
+   getCuisineDisplayName,
+   normalizeCuisine,
+} from "@/lib/utils/cuisine-country";
 
 export default function CookbookFilterScreen() {
    const router = useRouter();
    const insets = useSafeAreaInsets();
    const { status: userStatus, userId, errorMessage: userErrorMessage, retry } = useDevUser();
+   const { isOnline, snapshot } = useOfflineSync();
    const params = useLocalSearchParams<{ filter?: string; value?: string; title?: string }>();
 
    const filter = parseCookbookFilter(getFirstParam(params.filter));
@@ -53,7 +54,7 @@ export default function CookbookFilterScreen() {
       loadMore: loadMoreRecipes,
    } = usePaginatedQuery(
       api.recipes.listUserRecipesPaginated.listUserRecipesPaginated,
-      userStatus === "ready" && userId && !isCookbookFilter
+      userStatus === "ready" && userId && !isCookbookFilter && isOnline
          ? {
               filter,
               value,
@@ -67,9 +68,7 @@ export default function CookbookFilterScreen() {
       loadMore: loadMoreCookbookRecipes,
    } = usePaginatedQuery(
       api.cookbooks.listCookbookRecipesPaginated.listCookbookRecipesPaginated,
-      userStatus === "ready" && userId && cookbookId
-         ? { cookbookId }
-         : "skip",
+      userStatus === "ready" && userId && cookbookId && isOnline ? { cookbookId } : "skip",
       { initialNumItems: 16 },
    );
 
@@ -102,19 +101,58 @@ export default function CookbookFilterScreen() {
    const isRecipesInitialLoading = recipePaginationStatus === "LoadingFirstPage";
    const isRecipesLoadingMore = recipePaginationStatus === "LoadingMore";
    const canLoadMoreRecipes = recipePaginationStatus === "CanLoadMore";
-   const isCookbookRecipesInitialLoading =
-      cookbookRecipePaginationStatus === "LoadingFirstPage";
-   const isCookbookRecipesLoadingMore =
-      cookbookRecipePaginationStatus === "LoadingMore";
-   const canLoadMoreCookbookRecipes =
-      cookbookRecipePaginationStatus === "CanLoadMore";
+   const isCookbookRecipesInitialLoading = cookbookRecipePaginationStatus === "LoadingFirstPage";
+   const isCookbookRecipesLoadingMore = cookbookRecipePaginationStatus === "LoadingMore";
+   const canLoadMoreCookbookRecipes = cookbookRecipePaginationStatus === "CanLoadMore";
+   const hasSnapshotData = Boolean(snapshot);
+
+   const offlineFilteredRecipes = useMemo(() => {
+      if (!snapshot) {
+         return [];
+      }
+
+      if (isCookbookFilter && cookbookId) {
+         return listCookbookRecipesFromSnapshot(snapshot, cookbookId);
+      }
+
+      const allRecipes = snapshot.recipes;
+      switch (filter) {
+         case "all":
+            return allRecipes;
+         case "quick":
+            return allRecipes.filter((recipe) => recipe.cookTimeMinutes <= 30);
+         case "difficulty":
+            return allRecipes.filter((recipe) => recipe.difficulty === value);
+         case "cuisine": {
+            const targetCuisine = normalizeCuisine(value);
+            if (!targetCuisine) {
+               return [];
+            }
+            return allRecipes.filter(
+               (recipe) => normalizeCuisine(recipe.cuisineType) === targetCuisine,
+            );
+         }
+         default:
+            return [];
+      }
+   }, [cookbookId, filter, isCookbookFilter, snapshot, value]);
+
+   const onlineData = isCookbookFilter ? cookbookRecipes : recipes;
+   const useOfflineData =
+      !isOnline || (isCookbookFilter ? isCookbookRecipesInitialLoading : isRecipesInitialLoading);
+   const data = useMemo(
+      () => (useOfflineData ? offlineFilteredRecipes : onlineData),
+      [offlineFilteredRecipes, onlineData, useOfflineData],
+   );
 
    const isLoading =
       userStatus === "loading" ||
       (userStatus === "ready" &&
+         isOnline &&
+         !hasSnapshotData &&
          (isCookbookFilter ? isCookbookRecipesInitialLoading : isRecipesInitialLoading));
-   const isError = userStatus === "error";
-   const data = isCookbookFilter ? cookbookRecipes : recipes;
+   const isError =
+      userStatus === "error" || (userStatus === "ready" && !isOnline && !hasSnapshotData);
    const isCuisineCategory = filter === "cuisine";
    const cuisineMeta = isCuisineCategory ? getCuisineCountryMeta(value) : null;
    const cuisineTitleLabel = customTitle ?? getCuisineDisplayName(value);
@@ -124,6 +162,10 @@ export default function CookbookFilterScreen() {
       : (customTitle ?? getCookbookScreenTitle(filter, value));
 
    const handleLoadMore = useCallback(() => {
+      if (!isOnline) {
+         return;
+      }
+
       if (isCookbookFilter) {
          if (canLoadMoreCookbookRecipes) {
             loadMoreCookbookRecipes(16);
@@ -138,6 +180,7 @@ export default function CookbookFilterScreen() {
       canLoadMoreCookbookRecipes,
       canLoadMoreRecipes,
       isCookbookFilter,
+      isOnline,
       loadMoreCookbookRecipes,
       loadMoreRecipes,
    ]);

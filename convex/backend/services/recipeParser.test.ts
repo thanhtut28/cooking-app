@@ -141,4 +141,104 @@ describe("RecipeParserLive smart timer detection", () => {
       durationSeconds: 900,
     });
   });
+
+  it("parses nested HowToSection and itemListElement instructions", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml([
+        {
+          "@type": "HowToSection",
+          name: "Sauce",
+          itemListElement: [
+            { "@type": "HowToStep", text: "Simmer the sauce for 10 minutes." },
+            { "@type": "HowToStep", text: "Serve warm." },
+          ],
+        },
+      ])
+    );
+
+    expect(parsed.steps).toHaveLength(2);
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Simmer the sauce for 10 minutes.",
+      durationSeconds: 600,
+    });
+    expect(parsed.steps[1]).toEqual({
+      instruction: "Serve warm.",
+    });
+  });
+
+  it("splits numbered instructions from a single paragraph", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(
+        "1. Preheat the oven to 425F. 2. Mix flour and eggs. 3. Bake for 20 minutes."
+      )
+    );
+
+    expect(parsed.steps).toHaveLength(3);
+    expect(parsed.steps[0]?.instruction).toBe("Preheat the oven to 425F.");
+    expect(parsed.steps[1]?.instruction).toBe("Mix flour and eggs.");
+    expect(parsed.steps[2]).toEqual({
+      instruction: "Bake for 20 minutes.",
+      durationSeconds: 1200,
+    });
+  });
+
+  it("splits bulleted instructions in a single block", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml("• Chop onions • Saute onions for 5 minutes • Serve")
+    );
+
+    expect(parsed.steps).toHaveLength(3);
+    expect(parsed.steps[0]).toEqual({ instruction: "Chop onions" });
+    expect(parsed.steps[1]).toEqual({
+      instruction: "Saute onions for 5 minutes",
+      durationSeconds: 300,
+    });
+    expect(parsed.steps[2]).toEqual({ instruction: "Serve" });
+  });
+
+  it("selects the most complete recipe candidate when multiple nodes are present", async () => {
+    const html = `
+      <html>
+        <head>
+          <script type="application/ld+json">
+            ${JSON.stringify([
+              {
+                "@context": "https://schema.org",
+                "@type": "Recipe",
+                name: "Shallow Recipe",
+                recipeIngredient: ["1 cup water"],
+                recipeInstructions: ["Boil water."],
+              },
+              {
+                "@context": "https://schema.org",
+                "@type": "Recipe",
+                name: "Detailed Recipe",
+                description: "A fuller candidate",
+                image: "https://example.com/image.jpg",
+                cookTime: "PT40M",
+                recipeIngredient: [
+                  "1 cup water",
+                  "2 tbsp oil",
+                  "1 tsp salt",
+                ],
+                recipeInstructions: [
+                  "Heat the oil in a pan.",
+                  "Add water and bring to a boil.",
+                  "Simmer for 10 minutes.",
+                  "Serve warm.",
+                ],
+              },
+            ])}
+          </script>
+        </head>
+        <body></body>
+      </html>
+    `;
+
+    const parsed = await parseWithLiveParser(html);
+
+    expect(parsed.title).toBe("Detailed Recipe");
+    expect(parsed.ingredients).toHaveLength(3);
+    expect(parsed.steps).toHaveLength(4);
+  });
 });
