@@ -107,6 +107,9 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const recordRecipeCompleted = useMutation(
     api.gamification.recordRecipeCompleted.recordRecipeCompleted,
   );
+  const recordStepInteraction = useMutation(
+    api.gamification.recordStepInteraction.recordStepInteraction,
+  );
 
   const pulledSnapshot = useQuery(
     api.sync.getOfflineSnapshot.getOfflineSnapshot,
@@ -344,6 +347,19 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
           });
           return;
         }
+        case "recordStepInteraction": {
+          await recordStepInteraction({
+            recipeId: operation.payload.recipeId as Id<"recipes">,
+            clientSessionId: operation.payload.clientSessionId,
+            stepIndex: operation.payload.stepIndex,
+            interactionType: operation.payload.interactionType,
+            checklistItemId: operation.payload.checklistItemId,
+            clientEventId: operation.payload.clientEventId,
+            timezone: operation.payload.timezone,
+            occurredAt: operation.payload.occurredAt,
+          });
+          return;
+        }
       }
     },
     [
@@ -355,6 +371,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       deleteGroceryList,
       ensureActiveGroceryList,
       recordRecipeCompleted,
+      recordStepInteraction,
       removeGroceryItem,
       renameGroceryList,
       setActiveGroceryList,

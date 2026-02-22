@@ -166,15 +166,15 @@ export const CookingHeader = memo(CookingHeaderComponent);
 
 const styles = StyleSheet.create({
    container: {
-      backgroundColor: colors.primary,
+      backgroundColor: "#E78457",
       paddingHorizontal: spacing.lg,
-      paddingBottom: spacing.md,
-      gap: spacing.sm,
+      paddingBottom: spacing.sm,
+      gap: spacing.xs,
    },
    row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: spacing.md,
+      gap: spacing.sm,
    },
    closeButton: {
       width: 36,
@@ -191,14 +191,14 @@ const styles = StyleSheet.create({
       gap: spacing.sm,
    },
    mascot: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
    },
    fallbackMascot: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: "rgba(255,255,255,0.2)",
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
    },
    title: {
       ...typography.h3,
-      fontSize: 15,
+      fontSize: 14,
       color: colors.textInverse,
       flex: 1,
    },
@@ -237,8 +237,8 @@ const styles = StyleSheet.create({
    },
    progressSegment: {
       flex: 1,
-      height: 5,
-      borderRadius: 3,
+      height: 3,
+      borderRadius: 2,
    },
    progressSegmentInactive: {
       backgroundColor: "rgba(255,255,255,0.3)",

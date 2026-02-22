@@ -75,6 +75,10 @@ export default function MyChefScreen() {
           <Text style={styles.metricValue}>{profileSummary?.level ?? 1}</Text>
         </View>
         <View style={styles.metricRow}>
+          <Text style={styles.metricLabel}>Rank</Text>
+          <Text style={styles.metricValue}>{profileSummary?.levelTitle ?? "Kitchen Rookie"}</Text>
+        </View>
+        <View style={styles.metricRow}>
           <Text style={styles.metricLabel}>XP</Text>
           <Text style={styles.metricValue}>
             {profileSummary ? `${profileSummary.xp} / ${profileSummary.nextLevelXp}` : "Loading..."}
@@ -91,6 +95,28 @@ export default function MyChefScreen() {
         <View style={styles.metricRow}>
           <Text style={styles.metricLabel}>Active days</Text>
           <Text style={styles.metricValue}>{profileSummary?.activeDayCount ?? 0}</Text>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Skill Paths</Text>
+        <View style={styles.metricRow}>
+          <Text style={styles.metricLabel}>Knife skill</Text>
+          <Text style={styles.metricValue}>
+            Lv.{profileSummary?.knifeLevel ?? 1} ({profileSummary?.knifeXp ?? 0} XP)
+          </Text>
+        </View>
+        <View style={styles.metricRow}>
+          <Text style={styles.metricLabel}>Heat control</Text>
+          <Text style={styles.metricValue}>
+            Lv.{profileSummary?.heatLevel ?? 1} ({profileSummary?.heatXp ?? 0} XP)
+          </Text>
+        </View>
+        <View style={styles.metricRow}>
+          <Text style={styles.metricLabel}>Flavor mastery</Text>
+          <Text style={styles.metricValue}>
+            Lv.{profileSummary?.flavorLevel ?? 1} ({profileSummary?.flavorXp ?? 0} XP)
+          </Text>
         </View>
       </View>
 

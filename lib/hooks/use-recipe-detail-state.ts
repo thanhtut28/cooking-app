@@ -9,20 +9,20 @@ import { useOfflineSync } from "@/lib/offline/offline-sync-context";
 import { getEffectiveServings, getScaledQuantityUnitLabel } from "@/lib/utils/servings-scale";
 
 type RecipeDoc = Doc<"recipes">;
+const MIN_SERVINGS = 1;
+const MAX_SERVINGS = 20;
+const SERVINGS_AUTOSAVE_DEBOUNCE_MS = 500;
 
 interface UseRecipeDetailStateResult {
    checkedIngredients: ReadonlySet<number>;
    displayServings: number;
-   hasPendingServingChanges: boolean;
    inferredMethods: CookingMethod[];
    isNutritionLoading: boolean;
-   isSavingServings: boolean;
    nutritionError: string | null;
    scaledIngredientQuantityLabels: string[];
    servingsError: string | null;
    incrementServings: () => void;
    decrementServings: () => void;
-   savePreferredServings: () => Promise<void>;
    toggleIngredient: (index: number) => void;
 }
 
@@ -39,11 +39,15 @@ export function useRecipeDetailState(
 
    const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
    const [selectedServings, setSelectedServings] = useState(1);
-   const [isSavingServings, setIsSavingServings] = useState(false);
    const [servingsError, setServingsError] = useState<string | null>(null);
    const [isNutritionLoading, setIsNutritionLoading] = useState(false);
    const [nutritionError, setNutritionError] = useState<string | null>(null);
    const nutritionRequestedRecipeIds = useRef<Set<string>>(new Set());
+   const servingSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const activeRecipeIdRef = useRef<string | null>(null);
+   const previousEffectiveServingsRef = useRef<number | null>(null);
+   const servingSaveSequenceRef = useRef(0);
+   const latestServingSaveSequenceRef = useRef(0);
 
    const inferredMethods = useMemo<CookingMethod[]>(
       () => (recipe?.steps ?? []).map(step => inferCookingMethod(step.instruction).method),
@@ -53,8 +57,8 @@ export function useRecipeDetailState(
       () => (recipe ? getEffectiveServings(recipe.servings, recipe.preferredServings) : 1),
       [recipe],
    );
+   const recipeId = recipe?._id ?? null;
    const displayServings = selectedServings;
-   const hasPendingServingChanges = recipe ? displayServings !== effectiveSavedServings : false;
    const scaledIngredientQuantityLabels = useMemo(
       () =>
          (recipe?.ingredients ?? []).map(ingredient =>
@@ -69,12 +73,42 @@ export function useRecipeDetailState(
    );
 
    useEffect(() => {
-      if (!recipe) {
+      if (!recipeId) {
+         activeRecipeIdRef.current = null;
+         previousEffectiveServingsRef.current = null;
          return;
       }
-      setSelectedServings(effectiveSavedServings);
-      setServingsError(null);
-   }, [effectiveSavedServings, recipe]);
+
+      const nextRecipeId = String(recipeId);
+      const previousRecipeId = activeRecipeIdRef.current;
+      const previousEffectiveServings = previousEffectiveServingsRef.current;
+      const isRecipeChanged = previousRecipeId !== nextRecipeId;
+
+      setSelectedServings((current) => {
+         if (isRecipeChanged) {
+            return effectiveSavedServings;
+         }
+
+         // Preserve optimistic local edits while server state catches up.
+         if (previousEffectiveServings !== null && current !== previousEffectiveServings) {
+            return current;
+         }
+
+         return effectiveSavedServings;
+      });
+
+      if (isRecipeChanged) {
+         if (servingSaveTimeoutRef.current) {
+            clearTimeout(servingSaveTimeoutRef.current);
+            servingSaveTimeoutRef.current = null;
+         }
+         setServingsError(null);
+         latestServingSaveSequenceRef.current += 1;
+      }
+
+      activeRecipeIdRef.current = nextRecipeId;
+      previousEffectiveServingsRef.current = effectiveSavedServings;
+   }, [effectiveSavedServings, recipeId]);
 
    useEffect(() => {
       if (!recipe || recipe.nutrition || nutritionRequestedRecipeIds.current.has(recipe._id)) {
@@ -100,9 +134,19 @@ export function useRecipeDetailState(
       }
    }, [recipe?.nutrition]);
 
+   useEffect(
+      () => () => {
+         if (servingSaveTimeoutRef.current) {
+            clearTimeout(servingSaveTimeoutRef.current);
+            servingSaveTimeoutRef.current = null;
+         }
+      },
+      [],
+   );
+
    const adjustServings = useCallback((delta: number) => {
       setSelectedServings(current => {
-         const next = Math.max(1, Math.min(20, current + delta));
+         const next = Math.max(MIN_SERVINGS, Math.min(MAX_SERVINGS, current + delta));
          return next;
       });
       setServingsError(null);
@@ -116,64 +160,90 @@ export function useRecipeDetailState(
       adjustServings(-1);
    }, [adjustServings]);
 
-   const savePreferredServings = useCallback(async () => {
-      if (!recipe || !hasPendingServingChanges || isSavingServings) {
+   const savePreferredServings = useCallback(
+      async (targetRecipeId: RecipeDoc["_id"], nextServings: number) => {
+         const recipeIdKey = String(targetRecipeId);
+         const saveSequence = ++servingSaveSequenceRef.current;
+         latestServingSaveSequenceRef.current = saveSequence;
+         setServingsError(null);
+
+         try {
+            const clientUpdatedAt = Date.now();
+
+            if (!isOnline) {
+               await enqueueOperation({
+                  type: "updateRecipePreferredServings",
+                  dedupeKey: `updateRecipePreferredServings:${targetRecipeId}`,
+                  payload: {
+                     recipeId: recipeIdKey,
+                     preferredServings: nextServings,
+                     clientUpdatedAt,
+                  },
+               });
+            } else {
+               await updateRecipePreferredServings({
+                  recipeId: targetRecipeId,
+                  preferredServings: nextServings,
+                  clientUpdatedAt,
+               });
+            }
+
+            if (
+               latestServingSaveSequenceRef.current !== saveSequence ||
+               activeRecipeIdRef.current !== recipeIdKey
+            ) {
+               return;
+            }
+
+            await applySnapshotUpdate((currentSnapshot) => ({
+               ...currentSnapshot,
+               recipes: currentSnapshot.recipes.map((snapshotRecipe) =>
+                  String(snapshotRecipe._id) === recipeIdKey
+                     ? {
+                          ...snapshotRecipe,
+                          preferredServings: nextServings,
+                          updatedAt: clientUpdatedAt,
+                       }
+                     : snapshotRecipe,
+               ),
+            }));
+         } catch {
+            if (
+               latestServingSaveSequenceRef.current === saveSequence &&
+               activeRecipeIdRef.current === recipeIdKey
+            ) {
+               setServingsError("Could not update servings. Tap +/- to retry.");
+            }
+         }
+      },
+      [applySnapshotUpdate, enqueueOperation, isOnline, updateRecipePreferredServings],
+   );
+
+   useEffect(() => {
+      if (!recipeId || displayServings === effectiveSavedServings) {
+         if (servingSaveTimeoutRef.current) {
+            clearTimeout(servingSaveTimeoutRef.current);
+            servingSaveTimeoutRef.current = null;
+         }
          return;
       }
 
-      setIsSavingServings(true);
-      setServingsError(null);
-      setNutritionError(null);
-      setIsNutritionLoading(true);
-      try {
-         const clientUpdatedAt = Date.now();
-
-         if (!isOnline) {
-            await enqueueOperation({
-               type: "updateRecipePreferredServings",
-               dedupeKey: `updateRecipePreferredServings:${recipe._id}`,
-               payload: {
-                  recipeId: String(recipe._id),
-                  preferredServings: displayServings,
-                  clientUpdatedAt,
-               },
-            });
-         } else {
-            await updateRecipePreferredServings({
-               recipeId: recipe._id,
-               preferredServings: displayServings,
-               clientUpdatedAt,
-            });
-         }
-
-         await applySnapshotUpdate((currentSnapshot) => ({
-            ...currentSnapshot,
-            recipes: currentSnapshot.recipes.map((snapshotRecipe) =>
-               String(snapshotRecipe._id) === String(recipe._id)
-                  ? {
-                       ...snapshotRecipe,
-                       preferredServings: displayServings,
-                       updatedAt: clientUpdatedAt,
-                    }
-                  : snapshotRecipe,
-            ),
-         }));
-      } catch {
-         setServingsError("Could not update servings. Please try again.");
-      } finally {
-         setIsSavingServings(false);
-         setIsNutritionLoading(false);
+      if (servingSaveTimeoutRef.current) {
+         clearTimeout(servingSaveTimeoutRef.current);
       }
-   }, [
-      displayServings,
-      applySnapshotUpdate,
-      enqueueOperation,
-      hasPendingServingChanges,
-      isOnline,
-      isSavingServings,
-      recipe,
-      updateRecipePreferredServings,
-   ]);
+
+      servingSaveTimeoutRef.current = setTimeout(() => {
+         servingSaveTimeoutRef.current = null;
+         void savePreferredServings(recipeId, displayServings);
+      }, SERVINGS_AUTOSAVE_DEBOUNCE_MS);
+
+      return () => {
+         if (servingSaveTimeoutRef.current) {
+            clearTimeout(servingSaveTimeoutRef.current);
+            servingSaveTimeoutRef.current = null;
+         }
+      };
+   }, [displayServings, effectiveSavedServings, recipeId, savePreferredServings]);
 
    const toggleIngredient = useCallback((index: number) => {
       setCheckedIngredients(prev => {
@@ -190,16 +260,13 @@ export function useRecipeDetailState(
    return {
       checkedIngredients,
       displayServings,
-      hasPendingServingChanges,
       inferredMethods,
       isNutritionLoading,
-      isSavingServings,
       nutritionError,
       scaledIngredientQuantityLabels,
       servingsError,
       incrementServings,
       decrementServings,
-      savePreferredServings,
       toggleIngredient,
    };
 }

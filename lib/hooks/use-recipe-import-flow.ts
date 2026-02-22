@@ -2,7 +2,11 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 
-import type { ImportScreenState, ParsedRecipe } from "@/components/recipe/import/types";
+import type {
+   ImportScreenState,
+   ImportSessionProgress,
+   ParsedRecipe,
+} from "@/components/recipe/import/types";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useDevUser } from "@/lib/hooks/use-dev-user";
@@ -26,6 +30,7 @@ interface UseRecipeImportFlowResult {
    enteredUrl: string;
    errorMessage: string;
    parsedRecipe: ParsedRecipe | null;
+   importProgress: ImportSessionProgress | null;
    cookbooks: CookbookOption[];
    selectedCookbookIds: Id<"cookbooks">[];
    saving: boolean;
@@ -44,6 +49,10 @@ interface UseRecipeImportFlowResult {
 }
 
 const DEFAULT_BROWSER_URL = "https://www.google.com";
+
+function createImportRequestId(): string {
+   return `import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function normalizeUrlInput(value: string): string {
    const trimmedValue = value.trim();
@@ -115,6 +124,14 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
    const [errorMessage, setErrorMessage] = useState("");
    const [saving, setSaving] = useState(false);
    const [selectedCookbookIds, setSelectedCookbookIds] = useState<Id<"cookbooks">[]>([]);
+   const [activeImportRequestId, setActiveImportRequestId] = useState<string | null>(null);
+
+   const importProgress = useQuery(
+      api.recipes.getImportProgress.getImportProgress,
+      userStatus === "ready" && !!activeImportRequestId
+         ? { requestId: activeImportRequestId }
+         : "skip",
+   );
 
    const showImportButton = useMemo(
       () => shouldShowImportButton(currentUrl),
@@ -153,12 +170,16 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
          return;
       }
 
+      const requestId = createImportRequestId();
+      setActiveImportRequestId(requestId);
       setScreenState("loading");
+      setErrorMessage("");
       try {
-         const recipe = await importFromUrl({ url: trimmedUrl });
+         const recipe = await importFromUrl({ url: trimmedUrl, requestId });
          setParsedRecipe(recipe);
          setEditedTitle(recipe.title);
          setScreenState("preview");
+         setActiveImportRequestId(null);
       } catch (err) {
          setErrorMessage(
             err instanceof Error ? err.message : "Something went wrong. Please try again.",
@@ -192,10 +213,15 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
                steps: parsedRecipe.steps,
                cookTimeMinutes: parsedRecipe.cookTimeMinutes,
                servings: parsedRecipe.servings,
+               preferredServings: parsedRecipe.preferredServings,
                difficulty: parsedRecipe.difficulty,
                cuisineType: parsedRecipe.cuisineType,
                imageUrl: parsedRecipe.imageUrl,
+               nutrition: parsedRecipe.nutrition,
                sourceUrl: parsedRecipe.sourceUrl,
+               importOriginal: parsedRecipe.importOriginal,
+               narrativeContent: parsedRecipe.narrativeContent,
+               enrichment: parsedRecipe.enrichment,
                clientTimezone: getDeviceTimezone(),
             });
 
@@ -234,6 +260,7 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
       setScreenState("browser");
       setErrorMessage("");
       setParsedRecipe(null);
+      setActiveImportRequestId(null);
       setSelectedCookbookIds([]);
    }, []);
 
@@ -253,6 +280,7 @@ export function useRecipeImportFlow(): UseRecipeImportFlowResult {
       enteredUrl,
       errorMessage,
       parsedRecipe,
+      importProgress: importProgress ?? null,
       cookbooks: (cookbooks ?? []).map((cookbook) => ({ _id: cookbook._id, name: cookbook.name })),
       selectedCookbookIds,
       saving,

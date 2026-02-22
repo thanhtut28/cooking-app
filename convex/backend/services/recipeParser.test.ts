@@ -11,7 +11,10 @@ async function parseWithLiveParser(html: string, sourceUrl = "https://example.co
   );
 }
 
-function buildJsonLdRecipeHtml(recipeInstructions: unknown): string {
+function buildJsonLdRecipeHtml(
+  recipeInstructions: unknown,
+  recipeIngredient: unknown = ["1 tbsp olive oil"]
+): string {
   return `
   <html>
     <head>
@@ -21,7 +24,7 @@ function buildJsonLdRecipeHtml(recipeInstructions: unknown): string {
           "@type": "Recipe",
           name: "Timer Pasta",
           description: "Fast recipe",
-          recipeIngredient: ["1 tbsp olive oil"],
+          recipeIngredient,
           recipeInstructions,
           cookTime: "PT15M",
           recipeYield: "2 servings",
@@ -142,6 +145,31 @@ describe("RecipeParserLive smart timer detection", () => {
     });
   });
 
+  it("sanitizes heuristic step text before duration inference", async () => {
+    const html = `
+      <html>
+        <head><title>Heuristic Saute</title></head>
+        <body>
+          <h1>Heuristic Saute</h1>
+          <ul class="ingredients">
+            <li>1 cup water</li>
+          </ul>
+          <ol class="steps">
+            <li>Saute&nbsp;onions for 5 minutes &amp; serve.</li>
+          </ol>
+        </body>
+      </html>
+    `;
+
+    const parsed = await parseWithLiveParser(html);
+
+    expect(parsed.steps).toHaveLength(1);
+    expect(parsed.steps[0]).toEqual({
+      instruction: "Saute onions for 5 minutes & serve.",
+      durationSeconds: 300,
+    });
+  });
+
   it("parses nested HowToSection and itemListElement instructions", async () => {
     const parsed = await parseWithLiveParser(
       buildJsonLdRecipeHtml([
@@ -196,6 +224,19 @@ describe("RecipeParserLive smart timer detection", () => {
     expect(parsed.steps[2]).toEqual({ instruction: "Serve" });
   });
 
+  it("dedupes steps with equivalent entity and spacing variants", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml([
+        "Saute onions.",
+        "Saute&nbsp;onions.",
+        "Saute   onions.",
+      ])
+    );
+
+    expect(parsed.steps).toHaveLength(1);
+    expect(parsed.steps[0]).toEqual({ instruction: "Saute onions." });
+  });
+
   it("selects the most complete recipe candidate when multiple nodes are present", async () => {
     const html = `
       <html>
@@ -240,5 +281,39 @@ describe("RecipeParserLive smart timer detection", () => {
     expect(parsed.title).toBe("Detailed Recipe");
     expect(parsed.ingredients).toHaveLength(3);
     expect(parsed.steps).toHaveLength(4);
+  });
+
+  it("normalizes malformed bracket punctuation in ingredient extraction", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Mix and serve."], [
+        "1 tsp paprika (, regular/sweet (or smoky))",
+        "1/2 tsp garlic powder ((or more galic))",
+      ])
+    );
+
+    expect(parsed.ingredients[0]).toEqual({
+      quantity: "1",
+      unit: "tsp",
+      name: "paprika regular/sweet (or smoky)",
+    });
+    expect(parsed.ingredients[1]).toEqual({
+      quantity: "1/2",
+      unit: "tsp",
+      name: "garlic powder (or more galic)",
+    });
+  });
+
+  it("cleans html entities and parses dotted units with leading optional notes", async () => {
+    const parsed = await parseWithLiveParser(
+      buildJsonLdRecipeHtml(["Mix and serve."], [
+        "1 tbsp. (or more) &nbsp; vegetable oil",
+      ])
+    );
+
+    expect(parsed.ingredients[0]).toEqual({
+      quantity: "1",
+      unit: "tbsp",
+      name: "vegetable oil (or more)",
+    });
   });
 });

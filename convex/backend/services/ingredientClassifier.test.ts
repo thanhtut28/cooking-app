@@ -61,4 +61,14 @@ describe("IngredientClassifierLive", () => {
     expect(results[1].section).toBeDefined();
     expect(results[2].classificationSource).toBe("fallback");
   });
+
+  it("normalizes malformed bracket punctuation before classification", async () => {
+    const result = await classifyIngredient({
+      name: "paprika (, regular/sweet (or smoky))",
+      quantity: "1",
+      unit: "tsp",
+    });
+
+    expect(result.name).toBe("paprika regular/sweet (or smoky)");
+  });
 });

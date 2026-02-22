@@ -5,68 +5,78 @@ import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 
-export const MascotBubble = memo(function MascotBubble({
-  message,
-}: {
-  message: string;
-}) {
-  return (
-    <View style={styles.container}>
-      <View style={styles.ledge} />
-      <View style={styles.body}>
-        <Text style={styles.text}>{message}</Text>
+const narratorColorConfig = {
+   textOnPrimary: colors.textAccent,
+   uiBorder: colors.brown,
+   bubbleBackground: colors.cream,
+   bubbleGloss: "rgba(255,255,255,0.7)",
+} as const;
+
+export const MascotBubble = memo(function MascotBubble({ message }: { message: string }) {
+   return (
+      <View style={styles.container}>
+         <View style={styles.body}>
+            <View style={styles.glossOverlay} />
+            <Text style={styles.text}>{message}</Text>
+         </View>
+         <View style={styles.pointer} />
       </View>
-      <View style={styles.pointer} />
-    </View>
-  );
+   );
 });
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    minHeight: 64,
-    justifyContent: "center",
-  },
-  ledge: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 2,
-    bottom: 0,
-    borderRadius: 18,
-    backgroundColor: "#DCDCDC",
-  },
-  body: {
-    minHeight: 58,
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.8)",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: 4,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  text: {
-    ...typography.body,
-    color: colors.textSecondary,
-    lineHeight: 19,
-    fontSize: 14,
-    fontWeight: "600",
-    flex: 1,
-  },
-  pointer: {
-    position: "absolute",
-    left: -8,
-    top: 20,
-    width: 16,
-    height: 16,
-    backgroundColor: "#FFFFFF",
-    borderLeftWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: "rgba(255,255,255,0.8)",
-    transform: [{ rotate: "45deg" }],
-  },
+   container: {
+      flex: 1,
+      minHeight: 64,
+      justifyContent: "center",
+      position: "relative",
+   },
+   body: {
+      minHeight: 58,
+      borderRadius: 16,
+      backgroundColor: narratorColorConfig.bubbleBackground,
+      borderWidth: 3,
+      borderColor: narratorColorConfig.uiBorder,
+      borderBottomWidth: 6,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      marginBottom: 4,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      overflow: "hidden",
+   },
+   glossOverlay: {
+      position: "absolute",
+      top: 3,
+      left: 3,
+      right: 3,
+      height: "35%",
+      backgroundColor: narratorColorConfig.bubbleGloss,
+      borderRadius: 10,
+      pointerEvents: "none",
+      zIndex: 0,
+   },
+   text: {
+      ...typography.body,
+      fontSize: 14,
+      lineHeight: 20,
+      color: narratorColorConfig.textOnPrimary,
+      fontWeight: "700",
+      flex: 1,
+      zIndex: 1,
+   },
+   pointer: {
+      position: "absolute",
+      left: -6,
+      top: 24,
+      width: 14,
+      height: 14,
+      backgroundColor: narratorColorConfig.bubbleBackground,
+      borderLeftWidth: 3,
+      borderBottomWidth: 3,
+      borderColor: narratorColorConfig.uiBorder,
+      transform: [{ rotate: "45deg" }],
+      zIndex: 2,
+   },
 });

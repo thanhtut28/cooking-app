@@ -11,7 +11,8 @@ interface CookingCelebrationProps {
   recipeName: string;
   totalSteps: number;
   cookTimeMinutes: number;
-  xpEarned: number;
+  sessionStepXpEarned: number;
+  completionBonusXpEarned: number;
   mascotSource: ImageSource | null;
   onDone: () => void;
 }
@@ -41,7 +42,8 @@ export function CookingCelebration({
   recipeName,
   totalSteps,
   cookTimeMinutes,
-  xpEarned,
+  sessionStepXpEarned,
+  completionBonusXpEarned,
   mascotSource,
   onDone,
 }: CookingCelebrationProps) {
@@ -66,8 +68,16 @@ export function CookingCelebration({
           <View style={styles.statDivider} />
           <StatItem value={`${cookTimeMinutes}m`} label="Cook Time" />
           <View style={styles.statDivider} />
-          <StatItem value={`+${xpEarned}`} label="XP" />
+          <StatItem value={`+${sessionStepXpEarned}`} label="Session XP" />
         </Animated.View>
+
+        {completionBonusXpEarned > 0 ? (
+          <Animated.View entering={FadeInUp.delay(760).duration(300)}>
+            <Text style={styles.bonusText}>
+              First-time completion bonus +{completionBonusXpEarned} XP
+            </Text>
+          </Animated.View>
+        ) : null}
 
         <Animated.View entering={FadeInUp.delay(850).duration(350)} style={styles.buttonContainer}>
           <Pressable onPress={onDone} style={styles.continueButton}>
@@ -144,6 +154,12 @@ const styles = StyleSheet.create({
     width: 1,
     height: 32,
     backgroundColor: colors.border,
+  },
+  bonusText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: "700",
+    textAlign: "center",
   },
   buttonContainer: {
     width: "100%",

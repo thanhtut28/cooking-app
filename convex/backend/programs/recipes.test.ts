@@ -10,6 +10,7 @@ import {
 } from "./recipes";
 import { IngredientClassifier } from "../services/ingredientClassifier";
 import { NutritionEstimator } from "../services/nutritionEstimator";
+import { RecipeNarrativeEnricher } from "../services/recipeNarrativeEnricher";
 import { RecipeParser } from "../services/recipeParser";
 import { RecipeReadRepository } from "../services/recipeReadRepository";
 import { RecipeWriteRepository } from "../services/recipeWriteRepository";
@@ -57,6 +58,7 @@ function makeRecipeDoc(overrides: Partial<Doc<"recipes">> = {}): Doc<"recipes"> 
 describe("recipe programs", () => {
   it("importRecipeFromUrlProgram fetches, parses, classifies, and logs success", async () => {
     const logger = createMockLogger();
+    const stageUpdates: string[] = [];
     const fetchHtml = vi.fn(() => Effect.succeed("<html>recipe</html>"));
     const parseFromHtml = vi.fn(() =>
       Effect.succeed({
@@ -87,20 +89,28 @@ describe("recipe programs", () => {
     const classifyIngredient = vi.fn((ingredient: RecipeIngredient) =>
       Effect.succeed(ingredient)
     );
+    const enrichParsedRecipe = vi.fn((recipe: any) => Effect.succeed(recipe));
 
     const layer = Layer.merge(
       Layer.merge(logger.layer, Layer.succeed(UrlFetcher, { fetchHtml })),
       Layer.merge(
-        Layer.succeed(RecipeParser, { parseFromHtml }),
-        Layer.succeed(IngredientClassifier, {
-          classifyIngredient,
-          classifyIngredients,
-        })
+        Layer.merge(
+          Layer.succeed(RecipeParser, { parseFromHtml }),
+          Layer.succeed(IngredientClassifier, {
+            classifyIngredient,
+            classifyIngredients,
+          })
+        ),
+        Layer.succeed(RecipeNarrativeEnricher, { enrichParsedRecipe })
       )
     );
 
     const result = await runWithLayer(
-      importRecipeFromUrlProgram("https://example.com/recipe"),
+      importRecipeFromUrlProgram("https://example.com/recipe", {
+        onStageUpdate: (update) => {
+          stageUpdates.push(`${update.stage}:${update.status}`);
+        },
+      }),
       layer
     );
 
@@ -114,6 +124,19 @@ describe("recipe programs", () => {
       "https://example.com/recipe"
     );
     expect(classifyIngredients).toHaveBeenCalledWith([{ name: "tomato", quantity: "2" }]);
+    expect(enrichParsedRecipe).toHaveBeenCalled();
+    expect(stageUpdates).toEqual([
+      "fetch_html:running",
+      "fetch_html:completed",
+      "parse_recipe:running",
+      "parse_recipe:completed",
+      "classify_ingredients:running",
+      "classify_ingredients:completed",
+      "enrich_narrative:running",
+      "enrich_narrative:completed",
+      "finalize:running",
+      "finalize:completed",
+    ]);
     expect(logger.calls.some((call) => call.message === "recipe.import.started")).toBe(true);
     expect(logger.calls.some((call) => call.message === "recipe.import.succeeded")).toBe(true);
   });
@@ -136,15 +159,20 @@ describe("recipe programs", () => {
         Layer.succeed(RecipeParser, {
           parseFromHtml: vi.fn(),
         }),
-        Layer.succeed(IngredientClassifier, {
-          classifyIngredient: vi.fn((ingredient: RecipeIngredient) =>
-            Effect.succeed(ingredient)
-          ),
-          classifyIngredients: vi.fn(
-            (ingredients: ReadonlyArray<RecipeIngredient>) =>
-              Effect.succeed(Array.from(ingredients))
-          ),
-        })
+        Layer.merge(
+          Layer.succeed(IngredientClassifier, {
+            classifyIngredient: vi.fn((ingredient: RecipeIngredient) =>
+              Effect.succeed(ingredient)
+            ),
+            classifyIngredients: vi.fn(
+              (ingredients: ReadonlyArray<RecipeIngredient>) =>
+                Effect.succeed(Array.from(ingredients))
+            ),
+          }),
+          Layer.succeed(RecipeNarrativeEnricher, {
+            enrichParsedRecipe: vi.fn((recipe: any) => Effect.succeed(recipe)),
+          })
+        )
       )
     );
 

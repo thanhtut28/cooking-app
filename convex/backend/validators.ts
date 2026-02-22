@@ -78,6 +78,87 @@ export const nutritionEstimateValidator = v.object({
   computedAt: v.number(),
 });
 
+export const narrativeChecklistItemValidator = v.object({
+  id: v.string(),
+  text: v.string(),
+  xpEligible: v.optional(v.boolean()),
+});
+
+export const narrativeStepContentValidator = v.object({
+  stepIndex: v.number(),
+  assistantInstruction: v.optional(v.string()),
+  mascotLine: v.optional(v.string()),
+  checklistItems: v.optional(v.array(narrativeChecklistItemValidator)),
+  skillTip: v.optional(v.string()),
+});
+
+export const recipeNarrativeContentValidator = v.object({
+  provider: v.union(v.literal("openai"), v.literal("heuristic")),
+  generatedAt: v.number(),
+  openingLine: v.optional(v.string()),
+  completionLine: v.optional(v.string()),
+  nutritionNotes: v.array(v.string()),
+  stepNarratives: v.array(narrativeStepContentValidator),
+});
+
+export const recipeImportOriginalValidator = v.object({
+  title: v.string(),
+  description: v.string(),
+  ingredients: v.array(recipeIngredientValidator),
+  steps: v.array(recipeStepValidator),
+});
+
+export const recipeEnrichmentSummaryValidator = v.object({
+  provider: v.union(v.literal("openai"), v.literal("heuristic")),
+  model: v.optional(v.string()),
+  warnings: v.array(v.string()),
+});
+
+export const recipeImportStageKeyValidator = v.union(
+  v.literal("validate_url"),
+  v.literal("fetch_html"),
+  v.literal("parse_recipe"),
+  v.literal("classify_ingredients"),
+  v.literal("enrich_narrative"),
+  v.literal("finalize")
+);
+
+export const recipeImportStageStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("running"),
+  v.literal("completed"),
+  v.literal("degraded"),
+  v.literal("failed")
+);
+
+export const recipeImportOverallStatusValidator = v.union(
+  v.literal("running"),
+  v.literal("completed"),
+  v.literal("failed")
+);
+
+export const recipeImportStageProgressValidator = v.object({
+  key: recipeImportStageKeyValidator,
+  status: recipeImportStageStatusValidator,
+  startedAt: v.optional(v.number()),
+  endedAt: v.optional(v.number()),
+  message: v.optional(v.string()),
+});
+
+export const recipeImportSessionProgressValidator = v.object({
+  userId: v.id("users"),
+  requestId: v.string(),
+  url: v.string(),
+  overallStatus: recipeImportOverallStatusValidator,
+  currentStage: v.optional(recipeImportStageKeyValidator),
+  stages: v.array(recipeImportStageProgressValidator),
+  degradedWarnings: v.array(v.string()),
+  failureMessage: v.optional(v.string()),
+  startedAt: v.number(),
+  updatedAt: v.number(),
+  completedAt: v.optional(v.number()),
+});
+
 export const saveRecipeArgs = {
   title: v.string(),
   description: v.optional(v.string()),
@@ -91,6 +172,9 @@ export const saveRecipeArgs = {
   imageUrl: v.optional(v.string()),
   nutrition: v.optional(nutritionEstimateValidator),
   sourceUrl: v.optional(v.string()),
+  importOriginal: v.optional(recipeImportOriginalValidator),
+  narrativeContent: v.optional(recipeNarrativeContentValidator),
+  enrichment: v.optional(recipeEnrichmentSummaryValidator),
   clientTimezone: v.optional(v.string()),
 };
 
@@ -107,6 +191,9 @@ export const parsedRecipeValidator = v.object({
   imageUrl: v.optional(v.string()),
   nutrition: v.optional(nutritionEstimateValidator),
   sourceUrl: v.string(),
+  importOriginal: v.optional(recipeImportOriginalValidator),
+  narrativeContent: v.optional(recipeNarrativeContentValidator),
+  enrichment: v.optional(recipeEnrichmentSummaryValidator),
 });
 
 export const recipeDocumentValidator = v.object({
@@ -123,6 +210,9 @@ export const recipeDocumentValidator = v.object({
   cuisineType: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
   nutrition: v.optional(nutritionEstimateValidator),
+  importOriginal: v.optional(recipeImportOriginalValidator),
+  narrativeContent: v.optional(recipeNarrativeContentValidator),
+  enrichment: v.optional(recipeEnrichmentSummaryValidator),
   source: recipeSourceValidator,
   sourceUrl: v.optional(v.string()),
   createdBy: v.id("users"),
@@ -300,7 +390,9 @@ export const gamificationEventTypeValidator = v.union(
   v.literal("recipe_saved"),
   v.literal("recipe_completed"),
   v.literal("cook_session_completed"),
-  v.literal("daily_active")
+  v.literal("daily_active"),
+  v.literal("step_checklist_completed"),
+  v.literal("step_timer_completed")
 );
 
 export const gamificationEventMetadataValidator = v.object({
@@ -364,6 +456,7 @@ export const gamificationProcessingResultValidator = v.object({
 export const gamificationProfileSummaryValidator = v.object({
   xp: v.number(),
   level: v.number(),
+  levelTitle: v.string(),
   nextLevelXp: v.number(),
   currentStreak: v.number(),
   longestStreak: v.number(),
@@ -372,11 +465,68 @@ export const gamificationProfileSummaryValidator = v.object({
   uniqueCompletedRecipeCount: v.number(),
   totalRecipesSaved: v.number(),
   totalRecipesCompleted: v.number(),
+  knifeLevel: v.number(),
+  heatLevel: v.number(),
+  flavorLevel: v.number(),
+  knifeXp: v.number(),
+  heatXp: v.number(),
+  flavorXp: v.number(),
   hasMilestoneMascotUnlocked: v.boolean(),
   lastActiveDate: v.optional(v.string()),
   lastCompletionDate: v.optional(v.string()),
   timezone: v.optional(v.string()),
 });
+
+export const skillXpDeltaValidator = v.object({
+  knife: v.number(),
+  heat: v.number(),
+  flavor: v.number(),
+});
+
+export const skillLevelSnapshotValidator = v.object({
+  knife: v.number(),
+  heat: v.number(),
+  flavor: v.number(),
+});
+
+export const stepInteractionTypeValidator = v.union(
+  v.literal("checklist_complete"),
+  v.literal("timer_complete")
+);
+
+export const stepInteractionResultValidator = v.object({
+  accepted: v.boolean(),
+  xpDelta: v.number(),
+  totalXp: v.number(),
+  level: v.number(),
+  levelTitle: v.string(),
+  leveledUp: v.boolean(),
+  skillXpDelta: skillXpDeltaValidator,
+  skillLevels: skillLevelSnapshotValidator,
+  skillLevelUps: v.array(v.string()),
+  flavorDelta: v.number(),
+  textureDelta: v.number(),
+  guardApplied: v.optional(v.string()),
+  localDate: v.string(),
+  timezone: v.string(),
+});
+
+export const checklistItemValidator = v.object({
+  id: v.string(),
+  text: v.string(),
+});
+
+export const stepEnhancementValidator = v.object({
+  stepType: v.union(v.literal("timer"), v.literal("checklist"), v.literal("narrative")),
+  checklistItems: v.array(checklistItemValidator),
+  skillTip: v.optional(v.string()),
+  primarySkill: v.union(v.literal("knife"), v.literal("heat"), v.literal("flavor")),
+  skillWeights: skillXpDeltaValidator,
+  flavorWeight: v.number(),
+  textureWeight: v.number(),
+});
+
+export const stepEnhancementListValidator = v.array(stepEnhancementValidator);
 
 export const achievementProgressItemValidator = v.object({
   achievementId: v.id("achievements"),

@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image, type ImageSource } from "expo-image";
-import React, { memo, useCallback, useRef, useState, type ReactNode } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
    useAnimatedStyle,
@@ -22,6 +22,11 @@ interface NarratorChatUIProps {
    instruction: string;
    mascotSource: ImageSource | null;
    accentColor: string;
+   mascotReactionToken?: number;
+   flavorProgress?: number;
+   textureProgress?: number;
+   skillXpFeedback?: string | null;
+   skillTip?: string;
    isLastStep: boolean;
    canGoNext: boolean;
    onNext: () => void;
@@ -40,7 +45,6 @@ interface InventoryButtonProps {
 const narratorColorConfig = {
    textOnPrimary: "#4A2E1B",
    uiBorder: "#805030",
-   // cartoon light blue
    badgeBackground: "#0bcfe0",
    bubbleBackground: "#FFF8E7",
    bubbleGloss: "rgba(255,255,255,0.7)",
@@ -96,7 +100,11 @@ function NarratorChatUIComponent({
    badgeLabel,
    instruction,
    mascotSource,
-   accentColor,
+   mascotReactionToken = 0,
+   flavorProgress = 0,
+   textureProgress = 0,
+   skillXpFeedback,
+   skillTip,
    isLastStep,
    canGoNext,
    onNext,
@@ -109,11 +117,35 @@ function NarratorChatUIComponent({
    const [canScrollUp, setCanScrollUp] = useState(false);
    const [canScrollDown, setCanScrollDown] = useState(false);
    const scrollMetricsRef = useRef({ offset: 0, layout: 0, content: 0 });
+   const normalizedFlavorProgress = Math.max(0, Math.min(1, flavorProgress));
+   const normalizedTextureProgress = Math.max(0, Math.min(1, textureProgress));
+   const hasSkillXpFeedback = Boolean(skillXpFeedback && skillXpFeedback.trim().length > 0);
+   const normalizedSkillTip = skillTip?.trim();
+
+   const mascotScale = useSharedValue(1);
+   const mascotRotate = useSharedValue(0);
+
+   useEffect(() => {
+      if (mascotReactionToken <= 0) {
+         return;
+      }
+
+      mascotScale.value = withSequence(withTiming(1.08, { duration: 90 }), withTiming(1, { duration: 170 }));
+      mascotRotate.value = withSequence(
+         withTiming(-4, { duration: 90 }),
+         withTiming(3, { duration: 90 }),
+         withTiming(0, { duration: 110 }),
+      );
+   }, [mascotReactionToken, mascotRotate, mascotScale]);
+
+   const mascotAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: mascotScale.value }, { rotate: `${mascotRotate.value}deg` }],
+   }));
 
    const updateScrollState = useCallback(() => {
       const { offset, layout, content } = scrollMetricsRef.current;
       if (layout === 0 || content === 0) return;
-      const canUp = offset > 1; // Threshold for float precision
+      const canUp = offset > 1;
       const canDown = layout + offset < content - 1;
       setCanScrollUp(canUp);
       setCanScrollDown(canDown);
@@ -136,7 +168,7 @@ function NarratorChatUIComponent({
    );
 
    const handleContentSizeChange = useCallback(
-      (w: number, h: number) => {
+      (_w: number, h: number) => {
          scrollMetricsRef.current.content = h;
          updateScrollState();
       },
@@ -146,8 +178,7 @@ function NarratorChatUIComponent({
    return (
       <View style={styles.container}>
          <View style={styles.hStack}>
-            {/* Mascot Avatar - Left Side */}
-            <View style={styles.mascotContainer}>
+            <Animated.View style={[styles.mascotContainer, mascotAnimatedStyle]}>
                {mascotSource ? (
                   <Image source={mascotSource} style={styles.mascotAvatar} contentFit="contain" />
                ) : (
@@ -155,21 +186,16 @@ function NarratorChatUIComponent({
                      <MyChefIcon size={32} focused={true} color={narratorColorConfig.mascotIcon} />
                   </View>
                )}
-            </View>
+            </Animated.View>
 
-            {/* Bubble and Name Badge - Center */}
             <View style={styles.bubbleArea}>
-               {/* Name Badge */}
                <View style={styles.nameBadge}>
                   <Text style={styles.nameBadgeText}>{safeBadgeLabel}</Text>
                </View>
 
-               {/* Chat Bubble */}
                <View style={styles.bubbleWrapper}>
-                  {/* Gloss Overlay */}
                   <View style={styles.glossOverlay} />
 
-                  {/* Scroll Up Indicator */}
                   {canScrollUp && <ScrollIndicator direction="up" />}
 
                   <ScrollView
@@ -185,19 +211,16 @@ function NarratorChatUIComponent({
                      <Text style={styles.instructionText}>{safeInstruction}</Text>
                   </ScrollView>
 
-                  {/* Scroll Down Indicator */}
                   {canScrollDown && <ScrollIndicator direction="down" />}
 
-                  {/* Tail pointing left */}
                   <View style={styles.tailSquare} />
                </View>
             </View>
 
-            {/* Inventory Buttons - Right Side */}
             <View style={styles.inventoryArea}>
                <InventoryButton
                   icon={<FridgeFilledIcon size={22} color={narratorColorConfig.buttonIcon} />}
-                  color="#EAB308" // Gold
+                  color="#EAB308"
                   ledgeColor="#A16207"
                   onPress={onToggleIngredients}
                   disabled={false}
@@ -206,7 +229,7 @@ function NarratorChatUIComponent({
                {isLastStep ? (
                   <InventoryButton
                      icon={<StarFilledIcon size={24} color={narratorColorConfig.buttonIcon} />}
-                     color="#10B981" // Green
+                     color="#10B981"
                      ledgeColor="#047857"
                      onPress={onFinishCooking}
                      disabled={false}
@@ -214,13 +237,54 @@ function NarratorChatUIComponent({
                ) : (
                   <InventoryButton
                      icon={<PlayArrowIcon size={22} color={narratorColorConfig.buttonIcon} />}
-                     color="#3B82F6" // Blue
+                     color="#3B82F6"
                      ledgeColor="#1D4ED8"
                      onPress={onNext}
                      disabled={!canGoNext}
                   />
                )}
             </View>
+         </View>
+
+         <View style={styles.bottomStatusSection}>
+            <View style={styles.statusStrip}>
+               <View style={styles.progressRow}>
+                  <Text style={styles.progressLabel}>Flavor Build</Text>
+                  <Text style={styles.progressValue}>{Math.round(normalizedFlavorProgress * 100)}%</Text>
+               </View>
+               <View style={styles.progressTrack}>
+                  <View
+                     style={[
+                        styles.progressFill,
+                        { width: `${Math.round(normalizedFlavorProgress * 100)}%` },
+                     ]}
+                  />
+               </View>
+
+               <View style={styles.progressRow}>
+                  <Text style={styles.progressLabel}>Texture Progress</Text>
+                  <Text style={styles.progressValue}>{Math.round(normalizedTextureProgress * 100)}%</Text>
+               </View>
+               <View style={styles.progressTrack}>
+                  <View
+                     style={[
+                        styles.progressFill,
+                        { width: `${Math.round(normalizedTextureProgress * 100)}%` },
+                     ]}
+                  />
+               </View>
+
+               {hasSkillXpFeedback ? (
+                  <Text style={styles.skillFeedback}>{skillXpFeedback}</Text>
+               ) : null}
+            </View>
+
+            {normalizedSkillTip ? (
+               <View style={styles.skillTipPanel}>
+                  <Text style={styles.skillTipLabel}>Skill Tip</Text>
+                  <Text style={styles.skillTipText}>{normalizedSkillTip}</Text>
+               </View>
+            ) : null}
          </View>
       </View>
    );
@@ -430,5 +494,76 @@ const styles = StyleSheet.create({
       height: "40%",
       backgroundColor: narratorColorConfig.buttonGloss,
       borderRadius: 6,
+   },
+   bottomStatusSection: {
+      marginTop: spacing.sm,
+      gap: spacing.xs,
+   },
+   statusStrip: {
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "#E1C8AB",
+      backgroundColor: "#FFF5E9",
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      gap: 6,
+   },
+   progressRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+   },
+   progressLabel: {
+      ...typography.label,
+      color: "#6B4B33",
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.2,
+   },
+   progressValue: {
+      ...typography.label,
+      color: "#7A5B40",
+      fontSize: 11,
+      fontWeight: "700",
+   },
+   progressTrack: {
+      height: 5,
+      borderRadius: 999,
+      backgroundColor: "#EEDFC9",
+      overflow: "hidden",
+      marginBottom: 2,
+   },
+   progressFill: {
+      height: "100%",
+      backgroundColor: "#C98A4A",
+      borderRadius: 999,
+   },
+   skillFeedback: {
+      ...typography.caption,
+      color: "#7B5E40",
+      fontSize: 11,
+      fontWeight: "700",
+      textAlign: "right",
+   },
+   skillTipPanel: {
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "#E8D5B8",
+      backgroundColor: "#FFFAF1",
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      gap: 2,
+   },
+   skillTipLabel: {
+      ...typography.caption,
+      color: "#7A5B3A",
+      fontSize: 11,
+      fontWeight: "700",
+   },
+   skillTipText: {
+      ...typography.caption,
+      color: "#6D4F33",
+      fontSize: 12,
+      lineHeight: 17,
    },
 });

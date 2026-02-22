@@ -56,6 +56,24 @@ function ImportPreviewStateComponent({
                <Text style={styles.statText}>{parsedRecipe.cookTimeMinutes} min</Text>
             </View>
 
+            {parsedRecipe.enrichment ? (
+               <View style={styles.enrichmentCard}>
+                  <Text style={styles.enrichmentTitle}>
+                     {parsedRecipe.enrichment.provider === "openai"
+                        ? "AI narrative enrichment ready"
+                        : "Narrative fallback applied"}
+                  </Text>
+                  {parsedRecipe.enrichment.model ? (
+                     <Text style={styles.enrichmentMeta}>Model: {parsedRecipe.enrichment.model}</Text>
+                  ) : null}
+                  {parsedRecipe.enrichment.warnings.map((warning, index) => (
+                     <Text key={`${warning}-${index}`} style={styles.enrichmentWarning}>
+                        {warning}
+                     </Text>
+                  ))}
+               </View>
+            ) : null}
+
             <View style={styles.previewIngredientList}>
                <Text style={styles.previewSectionTitle}>Detected ingredients</Text>
                {parsedRecipe.ingredients.slice(0, 8).map((ingredient, index) => {
@@ -159,6 +177,26 @@ const styles = StyleSheet.create({
    },
    previewIngredientList: {
       gap: spacing.sm,
+   },
+   enrichmentCard: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      gap: spacing.xs,
+   },
+   enrichmentTitle: {
+      ...typography.bodyBold,
+      color: colors.textPrimary,
+   },
+   enrichmentMeta: {
+      ...typography.caption,
+      color: colors.textSecondary,
+   },
+   enrichmentWarning: {
+      ...typography.caption,
+      color: colors.textSecondary,
    },
    previewCategorySection: {
       gap: spacing.xs,

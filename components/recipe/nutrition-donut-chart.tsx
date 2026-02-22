@@ -3,8 +3,8 @@ import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 
 import { colors } from "@/constants/colors";
-import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
+import { getMacroBalanceLabel } from "@/lib/utils/macro-balance-label";
 
 interface NutritionDonutChartProps {
    caloriesKcal: number;
@@ -21,11 +21,13 @@ interface ChartSegment {
    grams: number;
    calories: number;
    color: string;
+   colorDark: string;
 }
 
 interface ArcSegment {
    key: ChartSegment["id"];
    color: string;
+   colorDark: string; // Added dark color for 3D base
    path: string;
    highlightPath?: string;
 }
@@ -64,7 +66,7 @@ export const NutritionDonutChart = memo(function NutritionDonutChart({
    carbsG,
    fatG,
    size = 180,
-   strokeWidth = 22,
+   strokeWidth = 18,
 }: NutritionDonutChartProps) {
    const segments = useMemo<readonly ChartSegment[]>(
       () => [
@@ -73,21 +75,24 @@ export const NutritionDonutChart = memo(function NutritionDonutChart({
             label: "Protein",
             grams: Math.max(proteinG, 0),
             calories: Math.max(proteinG, 0) * 4,
-            color: colors.blue,
+            color: "#64B5F6", // Soft blue
+            colorDark: "#1565C0",
          },
          {
             id: "carbs",
             label: "Carbs",
             grams: Math.max(carbsG, 0),
             calories: Math.max(carbsG, 0) * 4,
-            color: colors.gold,
+            color: "#FFD54F", // Soft gold
+            colorDark: "#F57F17",
          },
          {
             id: "fat",
             label: "Fat",
             grams: Math.max(fatG, 0),
             calories: Math.max(fatG, 0) * 9,
-            color: colors.coral,
+            color: "#FF8A65", // Burnt orange
+            colorDark: "#D84315",
          },
       ],
       [carbsG, fatG, proteinG],
@@ -98,13 +103,28 @@ export const NutritionDonutChart = memo(function NutritionDonutChart({
       [segments],
    );
 
+   const macroBalanceLabel = useMemo(
+      () =>
+         getMacroBalanceLabel({
+            proteinG,
+            carbsG,
+            fatG,
+         }),
+      [proteinG, carbsG, fatG],
+   );
+
+   // Gamified defaults: Add padding to prevent clipping of thick strokes
+   const actualStrokeWidth = strokeWidth === 22 ? 28 : strokeWidth; // Default to chunkier stroke
+   const padding = actualStrokeWidth * 0.4;
+   const actualSize = size + padding * 2;
+   const center = actualSize / 2;
+   const radius = (actualSize - actualStrokeWidth) / 2;
+
    const chartSegments = useMemo<readonly ArcSegment[]>(() => {
       if (totalMacroCalories <= 0) {
          return [];
       }
 
-      const center = size / 2;
-      const radius = (size - strokeWidth) / 2;
       const gapAngle = 24;
       let angleCursor = -90;
 
@@ -124,89 +144,102 @@ export const NutritionDonutChart = memo(function NutritionDonutChart({
          }
 
          const segmentSweep = endAngle - startAngle;
-         const highlightInset = 1.6;
-         const highlightSweep = Math.min(Math.max(segmentSweep * 0.4, 10), 26);
+
+         // Gamified Highlight: Shorter, brighter, placed closer to the inner edge
+         const highlightInset = 2.0;
+         const highlightSweep = Math.min(Math.max(segmentSweep * 0.25, 8), 20); // Shorter, harder gloss
          const highlightStart = startAngle + highlightInset;
          const highlightEnd = Math.min(highlightStart + highlightSweep, endAngle - highlightInset);
+         // Offset radius slightly inwards to simulate a reflection on the curve
          const highlightPath =
             highlightEnd > highlightStart
                ? describeArc(
                     center,
                     center,
-                    radius - strokeWidth * 0.08,
+                    radius - actualStrokeWidth * 0.12,
                     highlightStart,
-                    highlightEnd
+                    highlightEnd,
                  )
                : undefined;
 
          arcs.push({
             key: segment.id,
             color: segment.color,
+            colorDark: segment.colorDark,
             path: describeArc(center, center, radius, startAngle, endAngle),
             highlightPath,
          });
       }
 
       return arcs;
-   }, [segments, size, strokeWidth, totalMacroCalories]);
-
-   const center = size / 2;
-   const radius = (size - strokeWidth) / 2;
+   }, [segments, totalMacroCalories, center, radius, actualStrokeWidth]);
 
    return (
       <View style={styles.wrapper}>
-         <View style={[styles.chartFrame, { width: size, height: size }]}>
-            <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} fill="none">
+         <View style={[styles.chartFrame, { width: actualSize, height: actualSize }]}>
+            <Svg
+               width={actualSize}
+               height={actualSize}
+               viewBox={`0 0 ${actualSize} ${actualSize}`}
+               fill="none"
+            >
                {/* Recessed Track Base */}
                <Circle
                   cx={center}
                   cy={center}
                   r={radius}
-                  stroke="#F2F4F7"
-                  strokeWidth={strokeWidth}
+                  stroke={colors.borderLight}
+                  strokeWidth={actualStrokeWidth}
+                  fill="none"
+               />
+               {/* Inner Drop Shadow simulation on the track */}
+               <Circle
+                  cx={center}
+                  cy={center}
+                  r={radius + actualStrokeWidth * 0.4}
+                  stroke="rgba(0,0,0,0.05)"
+                  strokeWidth={actualStrokeWidth * 0.1}
                   fill="none"
                />
 
                {chartSegments.map(segment => (
                   <G key={segment.key}>
-                     {/* Segment body */}
+                     {/* 3D Base (Darker Color) */}
                      <Path
                         d={segment.path}
-                        stroke={segment.color}
-                        strokeWidth={strokeWidth}
+                        stroke={segment.colorDark}
+                        strokeWidth={actualStrokeWidth}
                         strokeLinecap="round"
                         fill="none"
                      />
-                     {/* Subtle local sheen accent instead of full-arc gloss */}
+                     {/* 3D Top Tube (Main Color, slightly thinner) */}
+                     <Path
+                        d={segment.path}
+                        stroke={segment.color}
+                        strokeWidth={actualStrokeWidth * 0.8}
+                        strokeLinecap="round"
+                        fill="none"
+                     />
+                     {/* Hard ARC Gloss Highlight */}
                      {segment.highlightPath ? (
                         <Path
                            d={segment.highlightPath}
-                           stroke="white"
-                           strokeWidth={strokeWidth * 0.26}
+                           stroke="rgba(255,255,255,0.4)"
+                           strokeWidth={actualStrokeWidth * 0.25}
                            strokeLinecap="round"
                            fill="none"
-                           opacity={0.32}
                         />
                      ) : null}
                   </G>
                ))}
             </Svg>
 
-            <View pointerEvents="none" style={styles.centerLabel}>
-               <Text style={styles.centerValue}>{Math.round(caloriesKcal)}</Text>
-               <Text style={styles.centerUnit}>kcal</Text>
-            </View>
-         </View>
-
-         <View style={styles.legendRow}>
-            {segments.map(segment => (
-               <View key={segment.id} style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: segment.color }]} />
-                  <Text style={styles.legendText}>
-                     {segment.label} {Math.round(segment.grams * 10) / 10}g
-                  </Text>
+            <View style={[StyleSheet.absoluteFill, styles.centerOverlay]}>
+               <View style={styles.centerTextContainer}>
+                  <Text style={styles.centerSubtitle}>Macro Balance</Text>
+                  <Text style={styles.centerTitle}>{macroBalanceLabel}</Text>
                </View>
-            ))}
+            </View>
          </View>
       </View>
    );
@@ -217,57 +250,36 @@ NutritionDonutChart.displayName = "NutritionDonutChart";
 const styles = StyleSheet.create({
    wrapper: {
       alignItems: "center",
-      gap: spacing.md,
+      justifyContent: "center",
    },
    chartFrame: {
       alignItems: "center",
       justifyContent: "center",
    },
-   centerLabel: {
-      position: "absolute",
+   centerOverlay: {
       alignItems: "center",
       justifyContent: "center",
+      zIndex: 10,
    },
-   centerValue: {
-      fontSize: 36,
-      color: colors.textPrimary,
-      fontWeight: "900",
-      letterSpacing: -0.5,
+   centerTextContainer: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 0,
    },
-   centerUnit: {
+   centerSubtitle: {
       ...typography.label,
       color: colors.textSecondary,
       fontWeight: "800",
+      fontSize: 10,
+      letterSpacing: 0.8,
       textTransform: "uppercase",
-      marginTop: -4,
-      letterSpacing: 0.5,
+      opacity: 0.8,
    },
-   legendRow: {
-      width: "100%",
-      flexDirection: "row",
-      justifyContent: "center",
-      flexWrap: "wrap",
-      gap: spacing.sm,
-   },
-   legendItem: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      backgroundColor: "#F8F9FB",
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: "#ECEFF4",
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-   },
-   legendDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-   },
-   legendText: {
-      ...typography.label,
+   centerTitle: {
+      ...typography.h3,
       color: colors.textPrimary,
-      fontWeight: "700",
+      fontWeight: "900",
+      fontSize: 22,
+      letterSpacing: -0.5,
    },
 });

@@ -1,10 +1,9 @@
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 import { NutritionDonutChart } from "@/components/recipe/nutrition-donut-chart";
-import { ChunkyBadge } from "@/components/ui/chunky";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
@@ -27,16 +26,59 @@ interface MetricDefinition {
    label: string;
    unit: "kcal" | "g" | "mg";
    color: string;
+   colorDark: string;
    icon: IconSymbolName;
 }
 
 const METRICS: readonly MetricDefinition[] = [
-   { key: "proteinG", label: "Protein", unit: "g", color: colors.blue, icon: "protein" },
-   { key: "carbsG", label: "Carbs", unit: "g", color: colors.gold, icon: "carbs" },
-   { key: "fatG", label: "Fat", unit: "g", color: colors.coral, icon: "fat" },
-   { key: "fiberG", label: "Fiber", unit: "g", color: colors.green, icon: "fiber" },
-   { key: "sugarG", label: "Sugar", unit: "g", color: colors.purple, icon: "sugar" },
-   { key: "sodiumMg", label: "Sodium", unit: "mg", color: colors.grey, icon: "sodium" },
+   {
+      key: "proteinG",
+      label: "Protein",
+      unit: "g",
+      color: "#64B5F6", // Soft blue
+      colorDark: "#1565C0",
+      icon: "protein",
+   },
+   {
+      key: "carbsG",
+      label: "Carbs",
+      unit: "g",
+      color: "#FFD54F", // Soft gold
+      colorDark: "#F57F17",
+      icon: "carbs",
+   },
+   {
+      key: "fatG",
+      label: "Fat",
+      unit: "g",
+      color: "#FF8A65", // Burnt orange
+      colorDark: "#D84315",
+      icon: "fat",
+   },
+   {
+      key: "fiberG",
+      label: "Fiber",
+      unit: "g",
+      color: "#81C784", // Sage green
+      colorDark: "#2E7D32",
+      icon: "fiber",
+   },
+   {
+      key: "sugarG",
+      label: "Sugar",
+      unit: "g",
+      color: "#9575CD", // Muted purple
+      colorDark: "#4527A0",
+      icon: "sugar",
+   },
+   {
+      key: "sodiumMg",
+      label: "Sodium",
+      unit: "mg",
+      color: "#B0BEC5", // Blue grey
+      colorDark: "#455A64",
+      icon: "sodium",
+   },
 ];
 
 function scaleTotals(totals: NutritionTotals, factor: number): NutritionTotals {
@@ -95,14 +137,13 @@ function ChunkyPillToggle({
 function HeroEnergyStat({ calories }: { calories: number }) {
    return (
       <View style={styles.heroEnergyBody}>
-         <View style={styles.heroEnergyShimmer} />
+         <View style={styles.heroEnergyGloss} />
          <View style={styles.heroEnergyContent}>
             <View style={styles.heroEnergyIconContainer}>
                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                  {/* Standard Material Design 'Whatshot' Fire Icon */}
                   <Path
                      d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"
-                     fill={colors.coral}
+                     fill="#FF8A65"
                   />
                </Svg>
             </View>
@@ -117,23 +158,6 @@ function HeroEnergyStat({ calories }: { calories: number }) {
    );
 }
 
-function NutrientCardShimmer() {
-   return (
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-         <Svg width="100%" height="100%" viewBox="0 0 120 100" preserveAspectRatio="none">
-            {/* Top gloss band */}
-            <Rect x="0" y="0" width="120" height="14" fill="white" opacity="0.08" />
-            {/* Primary diagonal sheen */}
-            <Path d="M-20 98 L26 -12 L58 -12 L12 98 Z" fill="white" opacity="0.18" />
-            {/* Secondary softer sheen */}
-            <Path d="M24 106 L58 24 L78 24 L44 106 Z" fill="white" opacity="0.1" />
-            {/* Crisp rim highlight for card polish */}
-            <Path d="M0 0 L120 0 L120 2 L0 10 Z" fill="white" opacity="0.12" />
-         </Svg>
-      </View>
-   );
-}
-
 function NutrientItemTile({ metric, value }: { metric: MetricDefinition; value: number }) {
    return (
       <View style={styles.itemTileContainer}>
@@ -141,21 +165,18 @@ function NutrientItemTile({ metric, value }: { metric: MetricDefinition; value: 
          <View
             style={[
                styles.itemTileBody,
-               { backgroundColor: metric.color, borderColor: metric.color },
+               { backgroundColor: metric.color, borderColor: metric.colorDark },
             ]}
          >
-            {/* Diagonal Shimmer Background */}
-            <NutrientCardShimmer />
-
             <View style={styles.itemTileHeader}>
                <Text style={styles.itemTileHeaderText}>{metric.label.toUpperCase()}</Text>
             </View>
 
             {/* White Inset Content Box */}
-            <View style={styles.itemTileContentBox}>
+            <View style={[styles.itemTileContentBox, { borderColor: metric.colorDark }]}>
                <IconSymbol name={metric.icon} size={20} color={metric.color} />
                <View style={styles.itemTileValueWrap}>
-                  <Text style={[styles.itemTileValue, { color: metric.color }]}>
+                  <Text style={[styles.itemTileValue, { color: metric.colorDark }]}>
                      {formatMetric(value, metric.unit)}
                   </Text>
                </View>
@@ -190,31 +211,10 @@ export const NutritionSection = memo(function NutritionSection({
       return scaleTotals(perServingTotals, safeCurrentServings);
    }, [baseServings, basis, currentServings, nutrition]);
 
-   const confColors = useMemo(() => {
-      if (!nutrition) return { color: colors.border, ledge: colors.border };
-      switch (nutrition.confidenceLabel) {
-         case "high":
-            return { color: colors.green, ledge: colors.greenDark };
-         case "medium":
-            return { color: colors.gold, ledge: colors.goldDark };
-         case "low":
-         default:
-            return { color: colors.coral, ledge: colors.coralDark };
-      }
-   }, [nutrition]);
-
    return (
       <View style={styles.container}>
          <View style={styles.headerRow}>
             <Text style={styles.title}>Nutrition</Text>
-            {nutrition ? (
-               <ChunkyBadge
-                  label={nutrition.confidenceLabel}
-                  color={confColors.color}
-                  ledgeColor={confColors.ledge}
-                  size="sm"
-               />
-            ) : null}
          </View>
 
          <ChunkyPillToggle basis={basis} onChange={setBasis} />
@@ -288,14 +288,15 @@ const styles = StyleSheet.create({
 
    // Toggle Styles
    toggleTrack: {
-      height: 48,
-      borderRadius: 24,
-      backgroundColor: "#F2F4F7",
+      height: 54,
+      borderRadius: 18,
+      backgroundColor: colors.surface,
       padding: 4,
       flexDirection: "row",
       alignItems: "center",
-      borderWidth: 2,
-      borderColor: "#E3E7EE",
+      borderWidth: 3,
+      borderColor: colors.border,
+      borderBottomWidth: 5,
    },
    toggleOption: {
       flex: 1,
@@ -324,28 +325,32 @@ const styles = StyleSheet.create({
    toggleIndicatorBody: {
       flex: 1,
       backgroundColor: "#FFFFFF",
-      borderRadius: 20,
-      borderWidth: 2,
-      borderColor: "#DFE3EA",
+      borderRadius: 14,
+      borderWidth: 3,
+      borderColor: colors.border,
+      borderBottomWidth: 5,
    },
 
    // Hero Energy Stat Styles
    heroEnergyBody: {
-      height: 72,
-      backgroundColor: colors.coral, // Flame Orange/Coral
+      height: 74,
+      backgroundColor: "#FF8A65", // Burnt orange
       borderRadius: 18,
-      overflow: "hidden",
-      borderWidth: 2,
-      borderColor: "rgba(255,255,255,0.4)",
+      borderWidth: 3,
+      borderColor: "#D84315",
+      borderBottomWidth: 6,
       marginVertical: spacing.xs,
    },
-   heroEnergyShimmer: {
+   heroEnergyGloss: {
       position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: "50%",
-      backgroundColor: "rgba(255,255,255,0.15)", // Subtle semi-transparent gloss
+      top: 3,
+      left: 3,
+      right: 3,
+      height: "35%",
+      backgroundColor: "rgba(255,255,255,0.25)",
+      borderRadius: 12,
+      pointerEvents: "none",
+      zIndex: 1,
    },
    heroEnergyContent: {
       flex: 1,
@@ -353,14 +358,18 @@ const styles = StyleSheet.create({
       alignItems: "center",
       paddingHorizontal: spacing.lg,
       gap: spacing.md,
+      zIndex: 2,
    },
    heroEnergyIconContainer: {
-      width: 40,
-      height: 40,
-      borderRadius: 10,
+      width: 44,
+      height: 44,
+      borderRadius: 12,
       backgroundColor: "rgba(255,255,255,0.95)",
       alignItems: "center",
       justifyContent: "center",
+      borderWidth: 2,
+      borderColor: "#D84315",
+      borderBottomWidth: 4,
    },
    heroEnergyLabel: {
       fontSize: 10,
@@ -371,16 +380,19 @@ const styles = StyleSheet.create({
    heroEnergyValueRow: {
       flexDirection: "row",
       alignItems: "baseline",
-      gap: 4,
+      gap: 5,
    },
    heroEnergyValue: {
       fontSize: 32,
       fontWeight: "900",
       color: "white",
       letterSpacing: -1,
+      textShadowColor: "#D84315",
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 0,
    },
    heroEnergyUnit: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: "800",
       color: "white",
       opacity: 0.9,
@@ -396,14 +408,14 @@ const styles = StyleSheet.create({
    },
    itemTileContainer: {
       width: "48.5%",
-      height: 94, // Increased for taller layout
+      height: 98,
    },
    itemTileBody: {
       flex: 1,
-      borderRadius: 20,
-      borderWidth: 1,
-      overflow: "hidden",
-      padding: 2,
+      borderRadius: 18,
+      borderWidth: 2,
+      borderBottomWidth: 3,
+      padding: 3,
    },
    itemTileHeader: {
       height: 24,
@@ -412,21 +424,25 @@ const styles = StyleSheet.create({
       zIndex: 2,
    },
    itemTileHeaderText: {
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: "900",
       color: "white",
       letterSpacing: 0.8,
+      textShadowColor: "rgba(0,0,0,0.15)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 0,
    },
    itemTileContentBox: {
       flex: 1,
       backgroundColor: "#FFFFFF",
-      borderRadius: 18,
+      borderRadius: 12,
       marginTop: 2,
       alignItems: "center",
       justifyContent: "center",
       gap: 1,
       paddingVertical: 2,
       zIndex: 3,
+      borderWidth: 2,
    },
    itemTileValueWrap: {
       width: "100%",
@@ -441,7 +457,6 @@ const styles = StyleSheet.create({
       textAlign: "center",
       includeFontPadding: false,
       textAlignVertical: "center",
-      transform: [{ translateY: -1 }],
    },
 
    // Placeholder & Meta

@@ -2,6 +2,7 @@ import { PauseIcon, PlayArrowIcon, StopIcon } from "@/components/cook/cook-icons
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { formatClock } from "@/lib/utils/format-time";
+import { deriveDepthPitColors } from "@/lib/utils/depth-colors";
 import * as Haptics from "expo-haptics";
 import React, { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -68,6 +69,7 @@ const CassetteButton = memo(function CassetteButton({
    icon,
 }: CassetteButtonProps) {
    const translateY = useSharedValue(0);
+   const { pitFill, pitBorder } = deriveDepthPitColors(ledgeColor);
 
    const animatedStyle = useAnimatedStyle(() => ({
       transform: [{ translateY: translateY.value }],
@@ -92,7 +94,12 @@ const CassetteButton = memo(function CassetteButton({
          style={[styles.cassetteBtnWrapper, { height: height + 6 }]}
       >
          {/* Deep shadow / hole */}
-         <View style={[styles.cassetteBtnHole, { borderRadius: height / 4 }]} />
+         <View
+            style={[
+               styles.cassetteBtnHole,
+               { borderRadius: height / 4, backgroundColor: pitFill, borderColor: pitBorder },
+            ]}
+         />
 
          {/* The physical button body that moves */}
          <Animated.View
@@ -336,9 +343,7 @@ const styles = StyleSheet.create({
       right: 0,
       bottom: 0,
       top: 6,
-      backgroundColor: "#1F2937", // Dark pit where the button sits
       borderWidth: 2,
-      borderColor: "#111827",
    },
    cassetteBtnBody: {
       position: "absolute",

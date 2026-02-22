@@ -16,7 +16,7 @@ const COVERAGE_TARGETS = [
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["convex/**/*.test.ts"],
+    include: ["convex/**/*.test.ts", "lib/**/*.test.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

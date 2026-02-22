@@ -36,7 +36,8 @@ export type OfflineOutboxOperationType =
   | "addRecipeIngredientsToActiveList"
   | "upsertActiveCookingTimer"
   | "clearActiveCookingTimer"
-  | "recordRecipeCompleted";
+  | "recordRecipeCompleted"
+  | "recordStepInteraction";
 
 interface OfflineOutboxOperationBase {
   id: string;
@@ -212,6 +213,21 @@ export interface RecordRecipeCompletedOfflineOperation
   };
 }
 
+export interface RecordStepInteractionOfflineOperation
+  extends OfflineOutboxOperationBase {
+  type: "recordStepInteraction";
+  payload: {
+    recipeId: string;
+    clientSessionId: string;
+    stepIndex: number;
+    interactionType: "checklist_complete" | "timer_complete";
+    checklistItemId?: string;
+    clientEventId: string;
+    timezone?: string;
+    occurredAt: number;
+  };
+}
+
 export type OfflineOutboxOperation =
   | CreateCookbookOfflineOperation
   | SetRecipeCookbooksOfflineOperation
@@ -229,4 +245,5 @@ export type OfflineOutboxOperation =
   | AddRecipeIngredientsToActiveListOfflineOperation
   | UpsertActiveCookingTimerOfflineOperation
   | ClearActiveCookingTimerOfflineOperation
-  | RecordRecipeCompletedOfflineOperation;
+  | RecordRecipeCompletedOfflineOperation
+  | RecordStepInteractionOfflineOperation;

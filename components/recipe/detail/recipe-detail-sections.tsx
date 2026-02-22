@@ -1,42 +1,37 @@
 import * as Haptics from "expo-haptics";
-import { Fragment, memo, useCallback, useEffect, type ReactNode } from "react";
-import {
-   Platform,
-   Pressable,
-   ScrollView,
-   StyleSheet,
-   Text,
-   View,
-   type StyleProp,
-   type ViewStyle,
-} from "react-native";
+import { Fragment, memo, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
+   Easing,
+   FadeIn,
+   FadeOut,
+   runOnJS,
+   useAnimatedReaction,
    useAnimatedStyle,
    useSharedValue,
-   withRepeat,
    withSequence,
    withTiming,
-   type SharedValue,
 } from "react-native-reanimated";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 import { CollectionIcon } from "@/components/cookbook/cookbook-icons";
 import { IngredientIcon } from "@/components/ingredient/ingredient-icon";
 import { QuantityLabel } from "@/components/ingredient/quantity-label";
 import { MascotNudgeHost } from "@/components/mascot/mascot-nudge-host";
+import { GamifiedBookmarkButton } from "@/components/recipe/detail/primitives/gamified-bookmark-button";
 import {
-   ChunkyButton,
-   DifficultyBars,
-   GemBadge,
-   GlossOverlay,
-   SourceIcon,
-} from "@/components/ui/chunky";
+   QuestIcon,
+   TimerIcon,
+   YieldIcon,
+} from "@/components/recipe/detail/primitives/recipe-detail-icons";
+import { ChunkyButton, GlossOverlay } from "@/components/ui/chunky";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { typography } from "@/constants/typography";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MascotNudge } from "@/lib/mascot/types";
-import { formatSeconds, formatTime } from "@/lib/utils/format-time";
+import { deriveDepthPitColors } from "@/lib/utils/depth-colors";
+import { formatSeconds } from "@/lib/utils/format-time";
 import type { CookingMethod } from "@/lib/utils/infer-cooking-method";
 import { formatCookingMethodLabel } from "@/lib/utils/infer-cooking-method";
 
@@ -44,206 +39,76 @@ type RecipeDoc = Doc<"recipes">;
 type RecipeIngredient = RecipeDoc["ingredients"][number];
 type RecipeStep = RecipeDoc["steps"][number];
 type CookbookSummary = { _id: Id<"cookbooks">; name: string };
+const INGREDIENT_CARD_HEIGHT = 380;
+const recipeDetailColorConfig = {
+   text: {
+      inverse: colors.textInverse,
+      onPrimaryStrong: colors.textOnPrimaryStrong,
+      shadowSoft: colors.shadowSoft,
+   },
+   neutral: {
+      buttonLedge: colors.buttonLedgeNeutral,
+      whiteBorderSubtle: colors.overlaySubtle,
+      whiteBorderSoft: colors.overlaySoftOnDark,
+      whiteGlossStrong: colors.overlaySoftOnDark,
+      whiteGlossSoft: colors.overlaySoft,
+      sheetTopBorder: colors.surfaceBorderStrong,
+      sheetShadow: "#000",
+   },
+   controls: {
+      saveBody: colors.successButton,
+      saveLedge: colors.successButtonDark,
+      startBody: colors.dangerButton,
+      startLedge: colors.dangerButtonDark,
+   },
+   methodFallback: {
+      choppingBody: "#1DD1A1",
+      choppingLedge: "#10AC84",
+      simmeringBody: "#FF6B6B",
+      simmeringLedge: "#EE5253",
+   },
+   bookmark: {
+      body: "#E5EAF3",
+      border: "#CBD3E1",
+      activeBody: "#FFD65E",
+      activeBorder: "#F0B73A",
+   },
+   cookbook: {
+      shelfIcon: "#A1887F",
+      shelfStripBackground: "#A1887F12",
+      badgeLedge: "#4E342E",
+      badgeBody: "#A1887F",
+   },
+   portion: {
+      ledge: "#CBA46C",
+      body: "#F9ECCC",
+      border: "#E5C992",
+      title: "#8B6F49",
+      valueBadgeBackground: "#FFFCF4",
+      valueText: "#D07C44",
+   },
+   ingredients: {
+      rowBorder: "rgba(74, 46, 27, 0.1)",
+      iconBoxBackground: "#F8F9FA",
+      inventoryLedge: "#2D1D10",
+      inventoryBody: colors.creamWarm,
+      inventoryBorder: colors.textOnPrimaryStrong,
+   },
+} as const;
 
-function TimerIcon({ size = 20, color = "white" }: { size?: number; color?: string }) {
-   return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-         <Circle
-            cx="12"
-            cy="12"
-            r="9"
-            fill={color === "white" ? "rgba(255,255,255,0.2)" : "transparent"}
-            stroke={color}
-            strokeWidth={2}
-         />
-         <Path
-            d="M12 7v5l3 2"
-            stroke={color}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-         />
-         <Path d="M12 3V1M9 1h6" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      </Svg>
-   );
-}
-
-function YieldIcon({ size = 20, color = "white" }: { size?: number; color?: string }) {
-   return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-         <Path
-            d="M4 10c0-2 2-4 8-4s8 2 8 4v2c0 4-3 6-8 6s-8-2-8-6v-2z"
-            fill={color === "white" ? "rgba(255,255,255,0.2)" : "transparent"}
-            stroke={color}
-            strokeWidth={2}
-         />
-         <Path d="M12 6V3M8 4l8 0" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      </Svg>
-   );
-}
-
-function QuestIcon({ size = 20, color = "white" }: { size?: number; color?: string }) {
-   return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-         <Path
-            d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
-            fill={color === "white" ? "rgba(255,255,255,0.2)" : "transparent"}
-            stroke={color}
-            strokeWidth={2}
-         />
-         <Path
-            d="M12 7v8M9 11h6"
-            stroke={color === "white" ? "white" : color}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-         />
-      </Svg>
-   );
-}
-
-function BookmarkIcon({ active, size = 22 }: { active: boolean; size?: number }) {
-   const bookFill = active ? "#FFD765" : "#D8DEE8";
-   const bookStroke = active ? "#E39B1E" : "#9DA8BA";
-   const ribbonFill = active ? "#FF8A4C" : "#A8B3C5";
-
-   return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-         <Path
-            d="M6.2 3.6h11.6c1 0 1.8.8 1.8 1.8v14.8l-7.6-3.8-7.6 3.8V5.4c0-1 .8-1.8 1.8-1.8z"
-            fill={bookFill}
-            stroke={bookStroke}
-            strokeWidth={1.4}
-         />
-         <Path d="M15.5 3.6v9.2l-3.5-2-3.5 2V3.6z" fill={ribbonFill} />
-         <Path
-            d="M8.1 6.4h6.2M8.1 8.8h4.6"
-            stroke="white"
-            strokeWidth={1}
-            strokeLinecap="round"
-            strokeOpacity={0.7}
-         />
-      </Svg>
-   );
-}
-
-function GamifiedBookmarkButton({ active, onPress }: { active: boolean; onPress: () => void }) {
-   const translateY = useSharedValue(0);
-
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ translateY: translateY.value }],
-   }));
-
-   const handlePressIn = useCallback(() => {
-      translateY.value = withTiming(4, { duration: 70 });
-      if (Platform.OS === "ios") {
-         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-   }, [translateY]);
-
-   const handlePressOut = useCallback(() => {
-      translateY.value = withTiming(0, { duration: 120 });
-   }, [translateY]);
-
-   return (
-      <Pressable
-         onPress={onPress}
-         onPressIn={handlePressIn}
-         onPressOut={handlePressOut}
-         accessibilityRole="button"
-         accessibilityLabel="Assign cookbooks"
-         style={styles.headerBookmarkButton}
-      >
-         <View
-            style={[
-               styles.headerBookmarkButtonLedge,
-               active && styles.headerBookmarkButtonLedgeActive,
-            ]}
-         />
-         <Animated.View
-            style={[
-               styles.headerBookmarkButtonBody,
-               active && styles.headerBookmarkButtonBodyActive,
-               animatedStyle,
-            ]}
-         >
-            <BookmarkIcon active={active} />
-         </Animated.View>
-      </Pressable>
-   );
-}
-
-function AnimatedShimmer({ translateX }: { translateX: SharedValue<number> }) {
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ translateX: translateX.value }],
-   }));
-
-   return (
-      <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-         <Animated.View style={[styles.shimmerContainer, animatedStyle]}>
-            <Svg width={150} height={300} viewBox="0 0 150 300" preserveAspectRatio="none">
-               <Path d="M0 300 L50 300 L150 0 L100 0 Z" fill="white" opacity={0.15} />
-               <Path d="M60 300 L80 300 L180 0 L160 0 Z" fill="white" opacity={0.1} />
-            </Svg>
-         </Animated.View>
-      </View>
-   );
-}
-
-function FeatureHighlightCard({ children }: { children: ReactNode }) {
-   const translateX = useSharedValue(-200);
-
-   useEffect(() => {
-      translateX.value = withRepeat(
-         withSequence(
-            withTiming(600, { duration: 2000 }),
-            withTiming(-200, { duration: 0 }),
-            withTiming(-200, { duration: 4000 }),
-         ),
-         -1,
-         false,
-      );
-   }, [translateX]);
-
-   return (
-      <View style={styles.featureHighlightWrapper}>
-         <View style={styles.featureHighlightLedge}>
-            <AnimatedShimmer translateX={translateX} />
-         </View>
-         <View style={styles.featureHighlightBody}>
-            <AnimatedShimmer translateX={translateX} />
-            {children}
-         </View>
-      </View>
-   );
-}
+export { GamifiedBookmarkButton, QuestIcon, TimerIcon, YieldIcon };
 
 function InventoryCard({ children }: { children: ReactNode }) {
-   const translateX = useSharedValue(-200);
-
-   useEffect(() => {
-      translateX.value = withRepeat(
-         withSequence(
-            withTiming(600, { duration: 2500 }),
-            withTiming(-200, { duration: 0 }),
-            withTiming(-200, { duration: 5000 }),
-         ),
-         -1,
-         false,
-      );
-   }, [translateX]);
-
    return (
       <View style={styles.inventoryCardWrapper}>
-         <View style={styles.inventoryCardLedge}>
-            <AnimatedShimmer translateX={translateX} />
-         </View>
+         <View style={styles.inventoryCardLedge} />
          <View style={styles.inventoryCardBody}>
-            <AnimatedShimmer translateX={translateX} />
             <ScrollView
                style={styles.inventoryScrollView}
                contentContainerStyle={styles.inventoryScrollContent}
-               showsVerticalScrollIndicator={false}
+               showsVerticalScrollIndicator={true}
                nestedScrollEnabled={true}
+               scrollEnabled={true}
             >
                {children}
             </ScrollView>
@@ -259,43 +124,63 @@ function MethodSkillBadge({
    theme: { body: string; ledge: string };
    method: CookingMethod;
 }) {
-   return (
-      <View style={[styles.methodSkillBadge, { backgroundColor: theme.body }]}>
-         <View style={[styles.methodSkillBadgeLedge, { backgroundColor: theme.ledge }]} />
-         <View style={styles.methodSkillBadgeBody}>
-            <Text style={styles.methodSkillBadgeText}>{formatCookingMethodLabel(method)}</Text>
-         </View>
-      </View>
-   );
-}
+   const depth = 1;
+   const height = 24;
+   const radius = height / 2;
+   const { pitFill, pitBorder } = deriveDepthPitColors(theme.ledge);
 
-function StepStageCard({
-   children,
-   ledgeColor,
-}: {
-   children: ReactNode;
-   ledgeColor: string;
-}) {
-   const translateX = useSharedValue(-150);
-
-   useEffect(() => {
-      translateX.value = withRepeat(
-         withSequence(
-            withTiming(400, { duration: 1500 }),
-            withTiming(-150, { duration: 0 }),
-            withTiming(-150, { duration: 4000 }),
-         ),
-         -1,
-         false,
-      );
-   }, [translateX]);
+   // Refined aesthetic constants
+   const contentPaddingTop = Math.max(1, Math.min(2, Math.round(height * 0.04)));
+   const contentBottomOffset = Math.max(1, depth - 2);
 
    return (
-      <View style={styles.stepStageWrapper}>
-         <View style={[styles.stepStageLedge, { backgroundColor: ledgeColor }]} />
-         <View style={styles.stepStageBody}>
-            <AnimatedShimmer translateX={translateX} />
-            {children}
+      <View style={{ height: height + depth, alignSelf: "flex-start" }}>
+         {/* Hole / Pit */}
+         <View
+            style={[
+               styles.badgeHole,
+               {
+                  top: depth,
+                  borderRadius: radius,
+                  backgroundColor: pitFill,
+                  borderColor: pitBorder,
+               },
+            ]}
+         />
+
+         <View
+            style={[
+               styles.badgeBody,
+               {
+                  height,
+                  backgroundColor: theme.body,
+                  borderColor: theme.ledge,
+                  borderRadius: radius,
+                  paddingHorizontal: 12,
+                  position: "relative", // Let body drive the width
+               },
+            ]}
+         >
+            {/* Content Segment */}
+            <View
+               style={[
+                  styles.badgeContent,
+                  {
+                     paddingTop: contentPaddingTop,
+                     marginBottom: contentBottomOffset,
+                  },
+               ]}
+            >
+               <Text style={styles.methodSkillBadgeText}>{formatCookingMethodLabel(method)}</Text>
+            </View>
+
+            {/* Bottom Bevel */}
+            <View
+               style={[
+                  styles.badgeBevel,
+                  { backgroundColor: theme.ledge, height: Math.max(2, depth) },
+               ]}
+            />
          </View>
       </View>
    );
@@ -308,27 +193,77 @@ function StepNumberBadge({
    index: number;
    theme: { body: string; ledge: string };
 }) {
-   const translateX = useSharedValue(-50);
+   const depth = 4;
+   const size = 32;
+   const radius = 16;
+   const { pitFill, pitBorder } = deriveDepthPitColors(theme.ledge);
 
-   useEffect(() => {
-      translateX.value = withRepeat(
-         withSequence(
-            withTiming(100, { duration: 1500 }),
-            withTiming(-50, { duration: 0 }),
-            withTiming(-50, { duration: 3000 }),
-         ),
-         -1,
-         false,
-      );
-   }, [translateX]);
+   // Refined aesthetic constants
+   const innerRadius = Math.max(radius - 2, 0);
+   const glossInset = Math.max(3, Math.min(5, Math.round(radius * 0.15)));
+   const glossHeight = Math.max(10, Math.min(12, size * 0.36));
+   const glossRadius = Math.max(innerRadius - glossInset + 1, 0);
+   const contentPaddingTop = Math.max(1, Math.min(2, Math.round(size * 0.04)));
+   const contentBottomOffset = Math.max(1, depth - 2);
 
    return (
-      <View style={styles.stepNumberWrapper}>
-         <View style={[styles.stepNumberLedge, { backgroundColor: theme.ledge }]} />
-         <View style={[styles.stepNumberBody, { backgroundColor: theme.body }]}>
-            <AnimatedShimmer translateX={translateX} />
-            <GlossOverlay variant="button" />
-            <Text style={styles.stepNumberText}>{index + 1}</Text>
+      <View style={{ width: size, height: size + depth }}>
+         {/* Hole / Pit */}
+         <View
+            style={[
+               styles.badgeHole,
+               {
+                  top: depth,
+                  borderRadius: radius,
+                  backgroundColor: pitFill,
+                  borderColor: pitBorder,
+               },
+            ]}
+         />
+
+         {/* Body */}
+         <View
+            style={[
+               styles.badgeBody,
+               {
+                  width: size,
+                  height: size,
+                  backgroundColor: theme.body,
+                  borderColor: theme.ledge,
+                  borderRadius: radius,
+                  position: "relative",
+               },
+            ]}
+         >
+            {/* Gloss Overlay */}
+            <View
+               style={[
+                  styles.buttonGloss,
+                  {
+                     top: glossInset,
+                     left: glossInset,
+                     right: glossInset,
+                     height: glossHeight,
+                     borderRadius: glossRadius,
+                  },
+               ]}
+            />
+
+            {/* Content */}
+            <View
+               style={[
+                  styles.badgeContent,
+                  {
+                     paddingTop: contentPaddingTop,
+                     marginBottom: contentBottomOffset,
+                  },
+               ]}
+            >
+               <Text style={styles.stepNumberText}>{index + 1}</Text>
+            </View>
+
+            {/* Bottom Bevel */}
+            <View style={[styles.badgeBevel, { backgroundColor: theme.ledge, height: 3 }]} />
          </View>
       </View>
    );
@@ -351,122 +286,42 @@ const RecipeStepPathItem = memo(function RecipeStepPathItem({
       <View style={styles.stepPathItem}>
          <View style={styles.stepPathLeft}>
             <StepNumberBadge index={index} theme={theme} />
-            {!isLast && <View style={[styles.stepPathLine, { backgroundColor: `${theme.body}40` }]} />}
+            {!isLast && (
+               <View style={[styles.stepPathLine, { backgroundColor: `${theme.body}40` }]} />
+            )}
          </View>
          <View style={styles.stepPathRight}>
-            <StepStageCard ledgeColor={theme.ledge}>
-               <View style={styles.stepPathHeader}>
-                  <MethodSkillBadge method={method} theme={theme} />
-                  {step.durationSeconds ? (
-                     <View style={styles.stepPathTimer}>
-                        <TimerIcon size={14} color={colors.textSecondary} />
-                        <Text style={styles.stepPathTimerText}>{formatSeconds(step.durationSeconds)}</Text>
-                     </View>
-                  ) : null}
-               </View>
-               <Text style={styles.stepPathInstruction}>{step.instruction}</Text>
-            </StepStageCard>
+            <View style={styles.stepPathHeader}>
+               <MethodSkillBadge method={method} theme={theme} />
+               {step.durationSeconds ? (
+                  <View style={styles.stepPathTimer}>
+                     <TimerIcon size={14} color={colors.textSecondary} />
+                     <Text style={styles.stepPathTimerText}>
+                        {formatSeconds(step.durationSeconds)}
+                     </Text>
+                  </View>
+               ) : null}
+            </View>
+            <Text style={styles.stepPathInstruction}>{step.instruction}</Text>
          </View>
       </View>
    );
 });
-
-function StatBadge({
-   icon,
-   label,
-   value,
-   color,
-   ledgeColor,
-}: {
-   icon: ReactNode;
-   label: string;
-   value: string;
-   color: string;
-   ledgeColor: string;
-}) {
-   return (
-      <View style={styles.statBadgeContainer}>
-         <View style={styles.statIconWrapper}>
-            <View style={[styles.statBadgeLedge, { backgroundColor: ledgeColor }]} />
-            <View style={[styles.statBadgeBody, { backgroundColor: color }]}>
-               <GlossOverlay variant="button" />
-               <View style={styles.statBadgeIcon}>{icon}</View>
-            </View>
-         </View>
-         <View style={styles.statBadgeTextContent}>
-            <Text style={styles.statBadgeLabel}>{label}</Text>
-            <Text style={styles.statBadgeValue}>{value}</Text>
-         </View>
-      </View>
-   );
-}
 
 function CookbookBadge({ name }: { name: string }) {
    return (
       <View style={styles.cookbookBadgeContainer}>
          <View style={styles.cookbookBadgeLedge} />
          <View style={styles.cookbookBadgeBody}>
-            <GlossOverlay variant="button" />
-            <CollectionIcon size={13} color="white" />
-            <Text style={styles.cookbookBadgeText} numberOfLines={1}>
+            <GlossOverlay variant="header" />
+            <View style={styles.cookbookBadgeIconWrap}>
+               <CollectionIcon size={14} color={recipeDetailColorConfig.cookbook.badgeBody} />
+            </View>
+            <Text style={styles.cookbookBadgeText} numberOfLines={2}>
                {name}
             </Text>
          </View>
       </View>
-   );
-}
-
-function ChunkyActionButton({
-   title,
-   onPress,
-   color = colors.coral,
-   ledgeColor,
-   textColor = "white",
-   style,
-}: {
-   title: string;
-   onPress: () => void;
-   color?: string;
-   ledgeColor?: string;
-   textColor?: string;
-   style?: StyleProp<ViewStyle>;
-}) {
-   return (
-      <ChunkyButton
-         title={title}
-         onPress={onPress}
-         color={color}
-         ledgeColor={ledgeColor}
-         textColor={textColor}
-         style={style}
-         hapticStyle={Haptics.ImpactFeedbackStyle.Medium}
-      />
-   );
-}
-
-function ChunkyStepperButton({
-   label,
-   onPress,
-   disabled,
-}: {
-   label: string;
-   onPress: () => void;
-   disabled: boolean;
-}) {
-   return (
-      <ChunkyButton
-         title={label}
-         onPress={onPress}
-         disabled={disabled}
-         color={colors.border}
-         ledgeColor="#D0D0D0"
-         style={styles.stepperButtonWrapper}
-         height={54}
-         depth={4}
-         radius={16}
-         hapticStyle={Haptics.ImpactFeedbackStyle.Light}
-         textStyle={styles.stepperButtonText}
-      />
    );
 }
 
@@ -485,61 +340,70 @@ function IngredientRow({
    onToggle: (index: number) => void;
    isDark: boolean;
 }) {
-   const scale = useSharedValue(1);
+   const quantityScale = useSharedValue(1);
+   const quantityOpacity = useSharedValue(1);
 
-   const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: scale.value }],
+   // Animate quantities when serving size changes
+   useEffect(() => {
+      quantityScale.value = withSequence(
+         withTiming(1.05, { duration: 150 }),
+         withTiming(1, { duration: 250 }),
+      );
+      quantityOpacity.value = withSequence(
+         withTiming(0.6, { duration: 150 }),
+         withTiming(1, { duration: 250 }),
+      );
+   }, [quantityUnitLabel, quantityScale, quantityOpacity]);
+
+   const quantityAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: quantityScale.value }],
+      opacity: quantityOpacity.value,
    }));
 
    const handlePress = useCallback(() => {
-      scale.value = withSequence(
-         withTiming(0.96, { duration: 80 }),
-         withTiming(1, { duration: 80 }),
-      );
       if (Platform.OS === "ios") {
          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
       onToggle(index);
-   }, [index, onToggle, scale]);
+   }, [index, onToggle]);
 
    return (
-      <Animated.View style={animatedStyle}>
-         <Pressable onPress={handlePress} style={styles.ingredientRow}>
-            <View style={styles.ingredientIconBox}>
-               <IngredientIcon
-                  iconKey={ingredient.iconKey}
-                  ingredientName={ingredient.normalizedName ?? ingredient.name}
-                  size={32}
-               />
-            </View>
-            <View style={styles.ingredientTextContainer}>
-               <QuantityLabel
-                  quantityUnitLabel={quantityUnitLabel}
-                  ingredientName={ingredient.name}
-                  textStyle={[
-                     styles.ingredientText,
-                     isDark && { color: "white" },
-                     checked && styles.ingredientChecked,
-                     checked && isDark && { opacity: 0.6 },
-                  ]}
-                  fractionTextStyle={styles.ingredientFractionText}
-               />
-            </View>
-            <View style={[styles.customCheckbox, checked && styles.customCheckboxChecked]}>
-               {checked && (
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                     <Path
-                        d="M20 6L9 17L4 12"
-                        stroke="white"
-                        strokeWidth={4}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                     />
-                  </Svg>
-               )}
-            </View>
-         </Pressable>
-      </Animated.View>
+      <Pressable onPress={handlePress} style={styles.ingredientRow}>
+         <View style={styles.ingredientIconBox}>
+            <IngredientIcon
+               iconKey={ingredient.iconKey}
+               ingredientName={ingredient.normalizedName ?? ingredient.name}
+               size={32}
+            />
+         </View>
+         <Animated.View style={[styles.ingredientTextContainer, quantityAnimatedStyle]}>
+            <QuantityLabel
+               quantityUnitLabel={quantityUnitLabel}
+               ingredientName={ingredient.name}
+               textStyle={[
+                  styles.ingredientText,
+                  isDark && { color: recipeDetailColorConfig.text.inverse },
+                  checked && styles.ingredientChecked,
+                  checked && isDark && { opacity: 0.6 },
+               ]}
+               fractionTextStyle={styles.ingredientFractionText}
+            />
+         </Animated.View>
+         <View style={[styles.customCheckbox, checked && styles.customCheckboxChecked]}>
+            <GlossOverlay variant="button" />
+            {checked && (
+               <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+                  <Path
+                     d="M20 6L9 17L4 12"
+                     stroke={recipeDetailColorConfig.text.inverse}
+                     strokeWidth={3}
+                     strokeLinecap="round"
+                     strokeLinejoin="round"
+                  />
+               </Svg>
+            )}
+         </View>
+      </Pressable>
    );
 }
 
@@ -567,169 +431,85 @@ export function ImagePlaceholder() {
    );
 }
 
-export function RecipeDetailHeaderCard({
-   difficulty,
-   hasAssignedCookbooks,
-   onBookmarkPress,
-   source,
-   sourceHost,
-   title,
-}: {
-   difficulty: RecipeDoc["difficulty"];
-   hasAssignedCookbooks: boolean;
-   onBookmarkPress: () => void;
-   source: RecipeDoc["source"];
-   sourceHost: string | null;
-   title: string;
-}) {
+export function RecipeDetailCookbookShelf({ cookbooks }: { cookbooks: CookbookSummary[] }) {
    return (
-      <View style={styles.flatHeader}>
-         <GlossOverlay variant="header" />
-         <View style={styles.titleRow}>
-            <Text style={styles.flatTitle}>{title}</Text>
-            <SourceIcon source={source} />
-         </View>
-         <View style={styles.metadataRow}>
-            <DifficultyBars difficulty={difficulty} />
-            {sourceHost ? <Text style={styles.sourceHost}>From {sourceHost}</Text> : null}
-         </View>
-         <View style={styles.headerCookbookRow}>
-            <GamifiedBookmarkButton active={hasAssignedCookbooks} onPress={onBookmarkPress} />
+      <View style={styles.trophyShelfWrapper}>
+         <View style={styles.trophyShelfLedge} />
+         <View style={styles.trophyShelfBody}>
+            <View style={styles.trophyShelfHeader}>
+               <View style={styles.trophyShelfTitleRow}>
+                  <CollectionIcon size={16} color={recipeDetailColorConfig.text.onPrimaryStrong} />
+                  <Text style={styles.trophyShelfTitle}>COOKBOOKS</Text>
+               </View>
+            </View>
+            <View style={styles.trophyShelfStrip}>
+               <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.trophyShelfScroll}
+               >
+                  {cookbooks.map(cookbook => (
+                     <CookbookBadge key={cookbook._id} name={cookbook.name} />
+                  ))}
+               </ScrollView>
+            </View>
          </View>
       </View>
    );
 }
 
-export function RecipeDetailFeatureSection({
-   cookTimeMinutes,
-   displayServings,
-   heroNudge,
-   isMascotNudgesEnabled,
-   onHeroNudgePress,
-   xpEstimate,
-}: {
-   cookTimeMinutes: number;
-   displayServings: number;
-   heroNudge: MascotNudge | null;
-   isMascotNudgesEnabled: boolean;
-   onHeroNudgePress: () => void;
-   xpEstimate: number;
-}) {
-   return (
-      <FeatureHighlightCard>
-         {heroNudge ? (
-            <MascotNudgeHost
-               nudge={heroNudge}
-               enabled={isMascotNudgesEnabled}
-               onPress={isMascotNudgesEnabled ? onHeroNudgePress : undefined}
-               reserveHeight={86}
-            />
-         ) : null}
-         <View style={styles.statsSection}>
-            <StatBadge
-               icon={<TimerIcon size={24} />}
-               label="TIME"
-               value={formatTime(cookTimeMinutes)}
-               color="#FFD93D"
-               ledgeColor="#C49B00"
-            />
-            <StatBadge
-               icon={<YieldIcon size={24} />}
-               label="YIELD"
-               value={`${displayServings} serv`}
-               color="#6BCB77"
-               ledgeColor="#3D8B4D"
-            />
-            <StatBadge
-               icon={<QuestIcon size={24} />}
-               label="XP"
-               value={`${xpEstimate} XP`}
-               color="#FF6B6B"
-               ledgeColor="#C0392B"
-            />
-         </View>
-      </FeatureHighlightCard>
-   );
-}
-
-export function RecipeDetailCookbookShelf({ cookbooks }: { cookbooks: CookbookSummary[] }) {
-   return (
-      <>
-         <View style={styles.trophyShelfHeader}>
-            <View style={styles.trophyShelfTitleRow}>
-               <CollectionIcon size={16} color="#CE82FF" />
-               <Text style={styles.trophyShelfTitle}>Cookbooks</Text>
-            </View>
-         </View>
-         <View style={styles.trophyShelfStrip}>
-            <ScrollView
-               horizontal
-               showsHorizontalScrollIndicator={false}
-               contentContainerStyle={styles.trophyShelfScroll}
-            >
-               {cookbooks.map(cookbook => (
-                  <CookbookBadge key={cookbook._id} name={cookbook.name} />
-               ))}
-            </ScrollView>
-         </View>
-      </>
-   );
-}
-
-export function RecipeDetailPortionControl({
+function CompactPortionStepper({
    decrementDisabled,
    displayServings,
-   hasPendingServingChanges,
    incrementDisabled,
-   isSavingServings,
    onDecrement,
    onIncrement,
-   onSave,
-   servingsError,
 }: {
    decrementDisabled: boolean;
    displayServings: number;
-   hasPendingServingChanges: boolean;
    incrementDisabled: boolean;
-   isSavingServings: boolean;
    onDecrement: () => void;
    onIncrement: () => void;
-   onSave: () => void;
-   servingsError: string | null | undefined;
 }) {
    return (
-      <>
-         <View style={styles.portionHeader}>
-            <View style={styles.portionTitleRow}>
-               <YieldIcon size={16} color="#6BCB77" />
-               <Text style={styles.portionTitle}>Portion Control</Text>
-            </View>
+      <View style={styles.compactPortionContainer}>
+         <Pressable
+            onPress={onDecrement}
+            disabled={decrementDisabled}
+            style={[styles.compactPortionBtn, decrementDisabled && { opacity: 0.5 }]}
+         >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+               <Path
+                  d="M5 12H19"
+                  stroke={colors.textSecondary}
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+               />
+            </Svg>
+         </Pressable>
+
+         <View style={styles.compactPortionValueBox}>
+            <Text style={styles.compactPortionValueText}>{displayServings}</Text>
+            <Text style={styles.compactPortionLabelText}>serv</Text>
          </View>
 
-         <View style={styles.portionDialRow}>
-            <ChunkyStepperButton label="−" onPress={onDecrement} disabled={decrementDisabled} />
-            <View style={styles.portionSlateContainer}>
-               <View style={styles.portionSlateLedge} />
-               <View style={styles.portionSlateBody}>
-                  <GlossOverlay variant="button" />
-                  <Text style={styles.portionSlateNumber}>{displayServings}</Text>
-                  <Text style={styles.portionSlateLabel}>servings</Text>
-               </View>
-            </View>
-            <ChunkyStepperButton label="+" onPress={onIncrement} disabled={incrementDisabled} />
-         </View>
-
-         {hasPendingServingChanges ? (
-            <ChunkyActionButton
-               title={isSavingServings ? "Saving..." : "Save Servings"}
-               onPress={onSave}
-               color={colors.primary}
-               ledgeColor={colors.primaryDark}
-               style={{ marginTop: spacing.md }}
-            />
-         ) : null}
-         {servingsError ? <Text style={styles.servingsErrorText}>{servingsError}</Text> : null}
-      </>
+         <Pressable
+            onPress={onIncrement}
+            disabled={incrementDisabled}
+            style={[styles.compactPortionBtn, incrementDisabled && { opacity: 0.5 }]}
+         >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+               <Path
+                  d="M12 5V19M5 12H19"
+                  stroke={colors.textSecondary}
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+               />
+            </Svg>
+         </Pressable>
+      </View>
    );
 }
 
@@ -738,18 +518,79 @@ export function RecipeDetailIngredientsSection({
    ingredients,
    onToggleIngredient,
    scaledIngredientQuantityLabels,
+   // Portion Control Props
+   displayServings,
+   decrementDisabled,
+   incrementDisabled,
+   onDecrement,
+   onIncrement,
+   servingsError,
 }: {
    checkedIngredients: ReadonlySet<number>;
    ingredients: RecipeIngredient[];
    onToggleIngredient: (index: number) => void;
    scaledIngredientQuantityLabels: string[];
+   // Portion Control Props
+   displayServings: number;
+   decrementDisabled: boolean;
+   incrementDisabled: boolean;
+   onDecrement: () => void;
+   onIncrement: () => void;
+   servingsError: string | null | undefined;
 }) {
+   const checkedCount = checkedIngredients.size;
+   const [displayedCheckedCount, setDisplayedCheckedCount] = useState(checkedCount);
+   const animatedCheckedCount = useSharedValue(checkedCount);
+   const totalCount = ingredients.length;
+   const hasChecklistProgress = checkedCount > 0 || displayedCheckedCount > 0;
+
+   const commitDisplayedCheckedCount = useCallback((nextValue: number) => {
+      setDisplayedCheckedCount(nextValue);
+   }, []);
+
+   useEffect(() => {
+      animatedCheckedCount.value = withTiming(checkedCount, {
+         duration: 220,
+         easing: Easing.out(Easing.cubic),
+      });
+   }, [animatedCheckedCount, checkedCount]);
+
+   useAnimatedReaction(
+      () => Math.round(animatedCheckedCount.value),
+      (nextValue, previousValue) => {
+         if (nextValue !== previousValue) {
+            runOnJS(commitDisplayedCheckedCount)(nextValue);
+         }
+      },
+      [commitDisplayedCheckedCount],
+   );
+
    return (
-      <>
+      <View style={styles.ingredientsSection}>
          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Ingredients</Text>
-            <GemBadge count={ingredients.length} color={colors.coral} colorDark={colors.coralDark} />
+            <View style={styles.ingredientsHeaderTitleGroup}>
+               <Text style={styles.sectionTitle}>Ingredients</Text>
+               {hasChecklistProgress ? (
+                  <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+                     <Text style={styles.ingredientsProgressText}>
+                        {displayedCheckedCount}/{totalCount} ready
+                     </Text>
+                  </Animated.View>
+               ) : null}
+            </View>
+            <CompactPortionStepper
+               displayServings={displayServings}
+               decrementDisabled={decrementDisabled}
+               incrementDisabled={incrementDisabled}
+               onDecrement={onDecrement}
+               onIncrement={onIncrement}
+            />
          </View>
+         {servingsError ? (
+            <Text style={[styles.errorText, { marginBottom: spacing.sm, textAlign: "right" }]}>
+               {servingsError}
+            </Text>
+         ) : null}
          <InventoryCard>
             <View style={styles.inventoryList}>
                {ingredients.map((ingredient, index) => (
@@ -765,7 +606,7 @@ export function RecipeDetailIngredientsSection({
                ))}
             </View>
          </InventoryCard>
-      </>
+      </View>
    );
 }
 
@@ -803,12 +644,14 @@ export function RecipeDetailStepsSection({
                      />
                      {showNudge && pathNudge ? (
                         <View style={styles.pathNudgeWrapper}>
+                           <View style={styles.pathNudgeDivider} />
                            <MascotNudgeHost
                               nudge={pathNudge}
                               enabled={isMascotNudgesEnabled}
                               disableHaptics={true}
                               reserveHeight={82}
                            />
+                           <View style={styles.pathNudgeDivider} />
                         </View>
                      ) : null}
                   </Fragment>
@@ -821,27 +664,25 @@ export function RecipeDetailStepsSection({
 
 export function RecipeDetailActionsBar({
    insetBottom,
-   onAddToGrocery,
    onStartCooking,
 }: {
    insetBottom: number;
-   onAddToGrocery: () => void;
    onStartCooking: () => void;
 }) {
    return (
       <View style={[styles.bottomBar, { paddingBottom: insetBottom + spacing.md }]}>
-         <ChunkyActionButton
-            title="Add to Grocery"
-            onPress={onAddToGrocery}
-            color="#F0F0F0"
-            textColor={colors.textPrimary}
-            style={styles.actionButtonFlex}
-         />
-         <ChunkyActionButton
-            title="Start Cooking"
+         <ChunkyButton
+            title="START COOKING"
             onPress={onStartCooking}
-            color={colors.coral}
-            style={styles.actionButtonFlex}
+            color={recipeDetailColorConfig.controls.startBody}
+            ledgeColor={recipeDetailColorConfig.controls.startLedge}
+            textColor={recipeDetailColorConfig.text.inverse}
+            height={64}
+            depth={3}
+            radius={24}
+            hapticStyle={Haptics.ImpactFeedbackStyle.Heavy}
+            textStyle={{ fontSize: 18, fontWeight: "900", letterSpacing: 1 }}
+            style={{ width: "100%" }}
          />
       </View>
    );
@@ -865,7 +706,9 @@ export function RecipeDetailCookbookSheetContent({
          {availableCookbooks === undefined ? (
             <Text style={styles.cookbookHelperText}>Loading cookbooks...</Text>
          ) : availableCookbooks.length === 0 ? (
-            <Text style={styles.emptyCookbookText}>No cookbooks yet. Create one from the Cookbook tab.</Text>
+            <Text style={styles.emptyCookbookText}>
+               No cookbooks yet. Create one from the Cookbook tab.
+            </Text>
          ) : (
             <View style={styles.cookbookChipWrap}>
                {availableCookbooks.map(cookbook => {
@@ -876,7 +719,12 @@ export function RecipeDetailCookbookSheetContent({
                         onPress={() => onToggleCookbook(cookbook._id)}
                         style={[styles.cookbookChip, selected && styles.cookbookChipSelected]}
                      >
-                        <Text style={[styles.cookbookChipText, selected && styles.cookbookChipTextSelected]}>
+                        <Text
+                           style={[
+                              styles.cookbookChipText,
+                              selected && styles.cookbookChipTextSelected,
+                           ]}
+                        >
                            {cookbook.name}
                         </Text>
                      </Pressable>
@@ -891,43 +739,50 @@ export function RecipeDetailCookbookSheetContent({
 }
 
 const getCookingMethodTheme = (method: CookingMethod) => {
+   // Replacing highly saturated game colors with softer, "premium-cozy" culinary tones.
    switch (method) {
       case "frying":
-         return { body: colors.red, ledge: colors.redDark };
+         return { body: "#E57373", ledge: "#C62828" }; // Muted warm red
       case "boiling":
-         return { body: colors.blue, ledge: colors.blueDark };
+         return { body: "#64B5F6", ledge: "#1565C0" }; // Soft blue
       case "grilling":
-         return { body: colors.coral, ledge: colors.coralDark };
+         return { body: "#FF8A65", ledge: "#D84315" }; // Burnt orange
       case "sauteing":
-         return { body: colors.gold, ledge: colors.goldDark };
+         return { body: "#FFD54F", ledge: "#F57F17" }; // Soft gold
       case "baking":
-         return { body: colors.accent, ledge: colors.accentDark };
+         return { body: "#A1887F", ledge: "#4E342E" }; // Warm brown
       case "steaming":
-         return { body: colors.blue, ledge: colors.blueDark };
+         return { body: "#81C784", ledge: "#2E7D32" }; // Sage green
       case "mixing":
-         return { body: colors.secondary, ledge: colors.secondaryDark };
+         return { body: "#9575CD", ledge: "#4527A0" }; // Muted purple
       case "plating":
-         return { body: colors.purple, ledge: colors.purpleDark };
+         return { body: "#F06292", ledge: "#C2185B" }; // Soft rose
       case "chopping":
-         return { body: "#1DD1A1", ledge: "#10AC84" };
+         return {
+            body: recipeDetailColorConfig.methodFallback.choppingBody,
+            ledge: recipeDetailColorConfig.methodFallback.choppingLedge,
+         };
       case "simmering":
-         return { body: "#FF6B6B", ledge: "#EE5253" };
+         return {
+            body: recipeDetailColorConfig.methodFallback.simmeringBody,
+            ledge: recipeDetailColorConfig.methodFallback.simmeringLedge,
+         };
       case "roasting":
-         return { body: colors.accent, ledge: colors.accentDark };
+         return { body: "#8D6E63", ledge: "#3E2723" }; // Deep warm brown
       case "braising":
-         return { body: colors.coral, ledge: colors.coralDark };
+         return { body: "#D4E157", ledge: "#9E9D24" }; // Olive tone
       case "poaching":
-         return { body: colors.blue, ledge: colors.blueDark };
+         return { body: "#4DD0E1", ledge: "#00838F" }; // Pale cyan
       case "marinating":
-         return { body: colors.secondary, ledge: colors.secondaryDark };
+         return { body: "#BA68C8", ledge: "#6A1B9A" }; // Soft magenta
       case "resting":
-         return { body: colors.purple, ledge: colors.purpleDark };
+         return { body: "#B0BEC5", ledge: "#455A64" }; // Blue grey
       case "pressure-cooking":
-         return { body: colors.blue, ledge: colors.blueDark };
+         return { body: "#7986CB", ledge: "#283593" }; // Indigo
       case "slow-cooking":
-         return { body: colors.red, ledge: colors.redDark };
+         return { body: "#E53935", ledge: "#B71C1C" }; // Rich red
       default:
-         return { body: colors.blue, ledge: colors.blueDark };
+         return { body: "#90CAF9", ledge: "#1976D2" }; // Default soft blue
    }
 };
 
@@ -973,37 +828,54 @@ const styles = StyleSheet.create({
    },
    headerBookmarkButton: {
       width: 48,
-      height: 48,
    },
-   headerBookmarkButtonLedge: {
+   headerBookmarkButtonHole: {
       position: "absolute",
       bottom: 0,
       left: 0,
       right: 0,
-      height: 42,
       borderRadius: 14,
-      backgroundColor: "#B9C2D1",
-   },
-   headerBookmarkButtonLedgeActive: {
-      backgroundColor: "#CF8B1B",
+      borderWidth: 2,
    },
    headerBookmarkButtonBody: {
       position: "absolute",
       top: 0,
       left: 0,
       right: 0,
-      height: 42,
       borderRadius: 14,
-      backgroundColor: "#E5EAF3",
-      borderWidth: 1.5,
-      borderColor: "#CBD3E1",
+      backgroundColor: recipeDetailColorConfig.bookmark.body,
+      borderWidth: 2,
+      borderBottomWidth: 0,
+      borderColor: recipeDetailColorConfig.bookmark.border,
       alignItems: "center",
       justifyContent: "center",
       overflow: "hidden",
    },
    headerBookmarkButtonBodyActive: {
-      backgroundColor: "#FFD65E",
-      borderColor: "#F0B73A",
+      backgroundColor: recipeDetailColorConfig.bookmark.activeBody,
+      borderColor: recipeDetailColorConfig.bookmark.activeBorder,
+   },
+   headerBookmarkButtonGloss: {
+      position: "absolute",
+      top: 2,
+      left: 2,
+      right: 2,
+      height: "40%",
+      backgroundColor: recipeDetailColorConfig.neutral.whiteGlossStrong,
+      borderRadius: 10,
+      zIndex: 1,
+   },
+   headerBookmarkIconContent: {
+      marginBottom: 4,
+      zIndex: 2,
+   },
+   headerBookmarkButtonBevel: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: 6,
+      zIndex: 1,
    },
    sourceHost: {
       ...typography.caption,
@@ -1029,7 +901,7 @@ const styles = StyleSheet.create({
       borderRadius: 32,
       padding: spacing.lg,
       borderWidth: 3,
-      borderColor: "rgba(255,255,255,0.2)",
+      borderColor: recipeDetailColorConfig.neutral.whiteBorderSubtle,
       overflow: "hidden",
    },
    shimmerContainer: {
@@ -1067,7 +939,7 @@ const styles = StyleSheet.create({
       justifyContent: "center",
       alignItems: "center",
       borderWidth: 2,
-      borderColor: "rgba(255,255,255,0.4)",
+      borderColor: recipeDetailColorConfig.neutral.whiteBorderSoft,
       overflow: "hidden",
       marginBottom: 4,
    },
@@ -1088,67 +960,117 @@ const styles = StyleSheet.create({
    },
    statBadgeValue: {
       ...typography.label,
-      color: "white",
+      color: recipeDetailColorConfig.text.inverse,
       fontWeight: "900",
       fontSize: 14,
+   },
+   // Trophy Shelf Styles
+   trophyShelfWrapper: {
+      width: "100%",
+      marginBottom: spacing.md,
+   },
+   trophyShelfLedge: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: -4,
+      top: 4,
+      borderRadius: 20,
+      backgroundColor: recipeDetailColorConfig.neutral.sheetTopBorder,
+   },
+   trophyShelfBody: {
+      backgroundColor: recipeDetailColorConfig.text.inverse,
+      borderRadius: 20,
+      padding: 12,
+      paddingBottom: 16,
+      borderWidth: 2,
+      borderColor: recipeDetailColorConfig.neutral.sheetTopBorder,
    },
    trophyShelfHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       marginBottom: spacing.sm,
+      paddingHorizontal: spacing.xs,
    },
    trophyShelfTitleRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: spacing.xs,
-   },
-   trophyShelfTitle: {
-      ...typography.bodyBold,
-      color: colors.textPrimary,
-      fontSize: 14,
-   },
-   trophyShelfStrip: {
-      backgroundColor: "#CE82FF12",
-      borderRadius: 16,
-      paddingVertical: spacing.sm,
-   },
-   trophyShelfScroll: {
-      paddingHorizontal: spacing.md,
       gap: spacing.sm,
    },
+   trophyShelfTitle: {
+      fontSize: 13,
+      fontWeight: "900",
+      color: recipeDetailColorConfig.text.onPrimaryStrong,
+      letterSpacing: 1,
+   },
+   trophyShelfStrip: {
+      backgroundColor: recipeDetailColorConfig.cookbook.shelfStripBackground,
+      borderRadius: 14,
+      paddingVertical: 10,
+      borderWidth: 1.5,
+      borderColor: recipeDetailColorConfig.bookmark.border,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.03,
+      shadowRadius: 2,
+   },
+   trophyShelfScroll: {
+      paddingHorizontal: 10,
+      gap: 10,
+   },
+
+   // Cookbook Badge (The Book)
    cookbookBadgeContainer: {
-      minWidth: 100,
-      height: 38,
+      width: 76,
+      height: 94,
       marginBottom: 4,
+      marginRight: 2,
    },
    cookbookBadgeLedge: {
       position: "absolute",
       left: 0,
-      right: 0,
+      right: -3,
       bottom: -4,
-      top: 4,
+      top: 3,
       borderRadius: 12,
-      backgroundColor: "#B37FEB",
+      backgroundColor: recipeDetailColorConfig.cookbook.badgeLedge,
    },
    cookbookBadgeBody: {
       flex: 1,
-      flexDirection: "row",
       alignItems: "center",
-      backgroundColor: "#CE82FF",
+      justifyContent: "center",
+      backgroundColor: recipeDetailColorConfig.cookbook.badgeBody,
       borderRadius: 12,
-      paddingHorizontal: spacing.sm,
-      gap: 6,
-      borderWidth: 2,
-      borderColor: "rgba(255,255,255,0.4)",
+      paddingHorizontal: spacing.xs,
+      paddingVertical: spacing.sm,
+      gap: spacing.xs,
+      borderWidth: 1.5,
+      borderColor: recipeDetailColorConfig.neutral.sheetTopBorder,
       overflow: "hidden",
+   },
+   cookbookBadgeIconWrap: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: recipeDetailColorConfig.text.inverse,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 2,
    },
    cookbookBadgeText: {
       ...typography.label,
-      color: "white",
-      fontWeight: "800",
-      fontSize: 12,
-      flex: 1,
+      color: recipeDetailColorConfig.text.inverse,
+      fontWeight: "900",
+      fontSize: 11,
+      textAlign: "center",
+      lineHeight: 12,
+      textShadowColor: "rgba(0,0,0,0.1)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 0,
    },
    sectionHeader: {
       flexDirection: "row",
@@ -1161,80 +1083,48 @@ const styles = StyleSheet.create({
       color: colors.textPrimary,
       fontWeight: "900",
    },
-   portionHeader: {
-      marginBottom: spacing.md,
-   },
-   portionTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
+   ingredientsHeaderTitleGroup: {
+      flexDirection: "column",
+      alignItems: "flex-start",
+      justifyContent: "center",
       gap: spacing.xs,
+      flexShrink: 1,
    },
-   portionTitle: {
-      ...typography.bodyBold,
-      color: colors.textPrimary,
-      fontSize: 14,
+   ingredientsProgressText: {
+      ...typography.caption,
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      opacity: 0.82,
    },
-   portionDialRow: {
+   // Compact Portion Stepper
+   compactPortionContainer: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      gap: spacing.lg,
+      gap: 2,
    },
-   stepperButtonWrapper: {
-      width: 54,
-      height: 54,
-   },
-   stepperButtonText: {
-      ...typography.h3,
-      color: colors.textPrimary,
-      fontSize: 28,
-      lineHeight: 28,
-      fontWeight: "800",
-      marginTop: -2,
-   },
-   portionSlateContainer: {
-      width: 100,
-      height: 100,
+   compactPortionBtn: {
+      width: 28,
+      height: 28,
       alignItems: "center",
       justifyContent: "center",
    },
-   portionSlateLedge: {
-      position: "absolute",
-      width: 100,
-      height: 100,
-      borderRadius: 24,
-      backgroundColor: "#3D8B4D",
-      bottom: -8,
+   compactPortionValueBox: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      paddingHorizontal: spacing.xs,
+      gap: 1,
    },
-   portionSlateBody: {
-      width: 100,
-      height: 100,
-      borderRadius: 24,
-      backgroundColor: "white",
-      borderWidth: 2,
-      borderColor: "#6BCB7740",
-      alignItems: "center",
-      justifyContent: "center",
-      overflow: "hidden",
-   },
-   portionSlateNumber: {
-      fontSize: 42,
-      fontWeight: "900",
-      color: colors.textPrimary,
-      lineHeight: 46,
-   },
-   portionSlateLabel: {
-      fontSize: 10,
+   compactPortionValueText: {
+      ...typography.label,
+      fontSize: 14,
       fontWeight: "800",
-      color: "#6BCB77",
-      textTransform: "uppercase",
-      letterSpacing: 1,
-      marginTop: -4,
+      color: colors.textPrimary,
    },
-   servingsErrorText: {
-      ...typography.caption,
-      color: colors.error,
-      textAlign: "center",
+   compactPortionLabelText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.textSecondary,
    },
    inventoryList: {
       gap: 2,
@@ -1243,17 +1133,19 @@ const styles = StyleSheet.create({
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.md,
-      paddingVertical: spacing.md,
+      paddingVertical: spacing.sm,
       paddingHorizontal: spacing.sm,
-      backgroundColor: "white",
+      backgroundColor: recipeDetailColorConfig.text.inverse,
       borderRadius: 16,
-      marginBottom: 2,
+      borderWidth: 2,
+      borderColor: recipeDetailColorConfig.ingredients.rowBorder,
+      marginBottom: spacing.xs,
    },
    ingredientIconBox: {
       width: 40,
       height: 40,
       borderRadius: 12,
-      backgroundColor: "#F8F9FA",
+      backgroundColor: recipeDetailColorConfig.ingredients.iconBoxBackground,
       alignItems: "center",
       justifyContent: "center",
    },
@@ -1277,49 +1169,58 @@ const styles = StyleSheet.create({
       opacity: 0.4,
    },
    customCheckbox: {
-      width: 26,
-      height: 26,
-      borderRadius: 8,
-      borderWidth: 2,
-      borderColor: "#E2E8F0",
-      backgroundColor: "#F8F9FA",
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: recipeDetailColorConfig.text.inverse,
       alignItems: "center",
       justifyContent: "center",
+      overflow: "hidden",
    },
    customCheckboxChecked: {
-      backgroundColor: colors.success,
-      borderColor: colors.success,
+      backgroundColor: recipeDetailColorConfig.controls.saveBody,
+      borderColor: recipeDetailColorConfig.controls.saveLedge,
    },
    inventoryCardWrapper: {
       width: "100%",
-      height: 380,
-      marginBottom: 8,
+      height: INGREDIENT_CARD_HEIGHT,
+      borderRadius: 24,
+      overflow: "hidden",
    },
    inventoryCardLedge: {
       position: "absolute",
       left: 0,
       right: 0,
-      bottom: -8,
+      bottom: 0,
       top: 8,
       borderRadius: 24,
-      backgroundColor: "#E2E8F0",
-      overflow: "hidden",
+      backgroundColor: recipeDetailColorConfig.ingredients.inventoryLedge,
    },
    inventoryCardBody: {
       flex: 1,
-      backgroundColor: "#F7F9FC",
+      minHeight: 0,
+      backgroundColor: recipeDetailColorConfig.ingredients.inventoryBody,
       borderRadius: 24,
-      padding: spacing.sm,
-      borderWidth: 2,
-      borderColor: "white",
+      padding: spacing.md,
+      marginBottom: 4,
+      borderWidth: 3,
+      borderColor: recipeDetailColorConfig.ingredients.inventoryBorder,
       overflow: "hidden",
    },
    inventoryScrollView: {
       flex: 1,
+      minHeight: 0,
       borderRadius: 22,
    },
    inventoryScrollContent: {
       paddingVertical: spacing.xs,
+      paddingBottom: spacing.md,
+   },
+   ingredientsSection: {
+      width: "100%",
+      gap: spacing.xs,
    },
    pathList: {
       gap: spacing.lg,
@@ -1333,34 +1234,35 @@ const styles = StyleSheet.create({
       alignItems: "center",
       width: 32,
    },
-   stepNumberWrapper: {
-      width: 32,
-      height: 32,
-      zIndex: 2,
-   },
-   stepNumberLedge: {
+   badgeHole: {
       position: "absolute",
       left: 0,
       right: 0,
-      bottom: -2,
-      top: 2,
-      borderRadius: 16,
-      opacity: 0.8,
+      bottom: 0,
+      borderWidth: 1.5,
    },
-   stepNumberBody: {
-      flex: 1,
-      borderRadius: 16,
+   badgeBody: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      overflow: "hidden",
       alignItems: "center",
       justifyContent: "center",
-      borderWidth: 1.5,
-      borderColor: "rgba(255,255,255,0.3)",
-      overflow: "hidden",
-      marginBottom: 2,
+   },
+   badgeBevel: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      zIndex: 1,
    },
    stepNumberText: {
       fontSize: 14,
       fontWeight: "900",
-      color: "white",
+      color: recipeDetailColorConfig.text.inverse,
    },
    stepPathLine: {
       width: 4,
@@ -1371,7 +1273,8 @@ const styles = StyleSheet.create({
    },
    stepPathRight: {
       flex: 1,
-      paddingBottom: spacing.sm,
+      paddingBottom: spacing.xl,
+      paddingTop: 4,
    },
    stepPathHeader: {
       flexDirection: "row",
@@ -1396,76 +1299,44 @@ const styles = StyleSheet.create({
       color: colors.textPrimary,
       opacity: 0.9,
    },
-   methodSkillBadge: {
-      height: 22,
-      borderRadius: 12,
-   },
-   methodSkillBadgeLedge: {
-      position: "absolute",
-      bottom: -2,
-      left: 0,
-      right: 0,
-      top: 2,
-      borderRadius: 12,
-      backgroundColor: "rgba(0,0,0,0.15)",
-   },
-   methodSkillBadgeBody: {
-      flex: 1,
-      paddingHorizontal: 12,
-      justifyContent: "center",
-      alignItems: "center",
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.2)",
+   badgeContent: {
+      zIndex: 2,
    },
    methodSkillBadgeText: {
       fontSize: 10,
       fontWeight: "900",
-      color: "white",
+      color: recipeDetailColorConfig.text.inverse,
       textTransform: "uppercase",
       letterSpacing: 0.5,
-      textShadowColor: "rgba(0,0,0,0.1)",
+      textShadowColor: recipeDetailColorConfig.text.shadowSoft,
       textShadowOffset: { width: 0, height: 1 },
       textShadowRadius: 1,
    },
-   stepStageWrapper: {
-      width: "100%",
-      marginBottom: 4,
-   },
-   stepStageLedge: {
-      position: "absolute",
-      bottom: -4,
-      left: 0,
-      right: 0,
-      top: 6,
-      borderRadius: 20,
-   },
-   stepStageBody: {
-      backgroundColor: "white",
-      borderRadius: 20,
-      padding: spacing.md,
-      borderWidth: 2,
-      borderColor: "#F0F0F0",
-      overflow: "hidden",
-   },
+
    pathNudgeWrapper: {
-      marginVertical: spacing.sm,
-      paddingLeft: 40,
+      marginVertical: spacing.lg,
+      paddingLeft: 32,
+      paddingRight: spacing.sm,
+      gap: spacing.sm,
+   },
+   pathNudgeDivider: {
+      height: 1,
+      backgroundColor: "rgba(0,0,0,0.06)",
+      borderRadius: 1,
    },
    bottomBar: {
       position: "absolute",
       bottom: 0,
       left: 0,
       right: 0,
-      backgroundColor: "white",
+      backgroundColor: recipeDetailColorConfig.text.inverse,
       paddingTop: spacing.md,
       paddingHorizontal: spacing.lg,
       borderTopWidth: 1.2,
-      borderTopColor: "#EEEEEE",
+      borderTopColor: recipeDetailColorConfig.neutral.sheetTopBorder,
       flexDirection: "row",
-      gap: spacing.md,
-      alignItems: "center",
-      shadowColor: "#000",
+      justifyContent: "center",
+      shadowColor: recipeDetailColorConfig.neutral.sheetShadow,
       shadowOffset: { width: 0, height: -4 },
       shadowOpacity: 0.03,
       shadowRadius: 10,
@@ -1515,5 +1386,21 @@ const styles = StyleSheet.create({
       ...typography.caption,
       color: colors.error,
       marginTop: spacing.xs,
+   },
+   errorText: {
+      ...typography.caption,
+      color: colors.error,
+      marginTop: spacing.xs,
+      textAlign: "center",
+   },
+   buttonGloss: {
+      position: "absolute",
+      top: 2,
+      left: 2,
+      right: 2,
+      height: "40%",
+      backgroundColor: recipeDetailColorConfig.neutral.whiteGlossSoft,
+      borderRadius: 10,
+      zIndex: 1,
    },
 });

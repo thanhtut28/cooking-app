@@ -92,6 +92,7 @@ export function CategoryCard({
                      count={recipeCount}
                      color={color}
                      colorDark={colorDark}
+                     size={30}
                      style={styles.gemContainer}
                   />
 
@@ -157,8 +158,8 @@ const styles = StyleSheet.create({
       opacity: 0.7,
    },
    gemContainer: {
-      width: 44,
-      height: 44,
+      justifyContent: "center",
+      alignItems: "center",
    },
    chevron: {
       marginLeft: -spacing.xs,

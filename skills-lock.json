@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "skills": {
+    "ai-sdk": {
+      "source": "vercel/ai",
+      "sourceType": "github",
+      "computedHash": "58ce68f628890c3925aea2b5435a649251ac182057541045c68fc19a27aaa0ec"
+    },
+    "vercel-ai-sdk": {
+      "source": "fluid-tools/claude-skills",
+      "sourceType": "github",
+      "computedHash": "2dfe6c0eb66724e1405fcdeef14598ddbe3745315a6a962e02cc531646fb1c21"
+    }
+  }
+}

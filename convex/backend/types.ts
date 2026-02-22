@@ -1,3 +1,5 @@
+import type { Id } from "../_generated/dataModel";
+
 export type RecipeDifficulty = "easy" | "medium" | "hard";
 export type NutritionConfidenceLabel = "low" | "medium" | "high";
 export type NutritionEstimationSource = "heuristic" | "ai";
@@ -53,6 +55,87 @@ export interface NutritionEstimate {
   readonly computedAt: number;
 }
 
+export interface NarrativeChecklistItem {
+  readonly id: string;
+  readonly text: string;
+  readonly xpEligible?: boolean;
+}
+
+export interface NarrativeStepContent {
+  readonly stepIndex: number;
+  readonly assistantInstruction?: string;
+  readonly mascotLine?: string;
+  readonly checklistItems?: Array<NarrativeChecklistItem>;
+  readonly skillTip?: string;
+}
+
+export interface RecipeNarrativeContent {
+  readonly provider: "openai" | "heuristic";
+  readonly generatedAt: number;
+  readonly openingLine?: string;
+  readonly completionLine?: string;
+  readonly nutritionNotes: Array<string>;
+  readonly stepNarratives: Array<NarrativeStepContent>;
+}
+
+export interface RecipeImportOriginal {
+  readonly title: string;
+  readonly description: string;
+  readonly ingredients: Array<RecipeIngredient>;
+  readonly steps: Array<RecipeStep>;
+}
+
+export interface RecipeEnrichmentSummary {
+  readonly provider: "openai" | "heuristic";
+  readonly model?: string;
+  readonly warnings: Array<string>;
+}
+
+export type RecipeImportStageKey =
+  | "validate_url"
+  | "fetch_html"
+  | "parse_recipe"
+  | "classify_ingredients"
+  | "enrich_narrative"
+  | "finalize";
+
+export type RecipeImportStageStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "degraded"
+  | "failed";
+
+export type RecipeImportOverallStatus = "running" | "completed" | "failed";
+
+export interface RecipeImportStageProgress {
+  readonly key: RecipeImportStageKey;
+  readonly status: RecipeImportStageStatus;
+  readonly startedAt?: number;
+  readonly endedAt?: number;
+  readonly message?: string;
+}
+
+export interface RecipeImportSessionProgress {
+  readonly userId: Id<"users">;
+  readonly requestId: string;
+  readonly url: string;
+  readonly overallStatus: RecipeImportOverallStatus;
+  readonly currentStage?: RecipeImportStageKey;
+  readonly stages: Array<RecipeImportStageProgress>;
+  readonly degradedWarnings: Array<string>;
+  readonly failureMessage?: string;
+  readonly startedAt: number;
+  readonly updatedAt: number;
+  readonly completedAt?: number;
+}
+
+export interface RecipeImportStageUpdate {
+  readonly stage: RecipeImportStageKey;
+  readonly status: Exclude<RecipeImportStageStatus, "pending">;
+  readonly message?: string;
+}
+
 export interface ParsedRecipe {
   readonly title: string;
   readonly description: string;
@@ -66,6 +149,9 @@ export interface ParsedRecipe {
   readonly imageUrl?: string;
   readonly nutrition?: NutritionEstimate;
   readonly sourceUrl: string;
+  readonly importOriginal?: RecipeImportOriginal;
+  readonly narrativeContent?: RecipeNarrativeContent;
+  readonly enrichment?: RecipeEnrichmentSummary;
 }
 
 export interface SaveRecipeInput {
@@ -81,4 +167,7 @@ export interface SaveRecipeInput {
   readonly imageUrl?: string;
   readonly nutrition?: NutritionEstimate;
   readonly sourceUrl?: string;
+  readonly importOriginal?: RecipeImportOriginal;
+  readonly narrativeContent?: RecipeNarrativeContent;
+  readonly enrichment?: RecipeEnrichmentSummary;
 }

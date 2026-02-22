@@ -5,6 +5,7 @@ import type {
   IngredientClassificationSource,
   RecipeIngredient,
 } from "../types";
+import { normalizeIngredientTextCanonical } from "./ingredientTextNormalizer";
 
 interface ClassifiedIngredientFields {
   readonly normalizedName: string;
@@ -1600,9 +1601,12 @@ export function searchIngredientCatalog(
 }
 
 function classifyIngredient(ingredient: RecipeIngredient): RecipeIngredient {
-  const classified = classifyIngredientName(ingredient.name);
+  const normalizedIngredientName =
+    normalizeIngredientTextCanonical(ingredient.name) || ingredient.name.trim();
+  const classified = classifyIngredientName(normalizedIngredientName);
   return {
     ...ingredient,
+    name: normalizedIngredientName,
     normalizedName: classified.normalizedName,
     iconKey: classified.iconKey,
     section: classified.section,

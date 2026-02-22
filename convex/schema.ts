@@ -99,6 +99,83 @@ export default defineSchema({
         computedAt: v.number(),
       })
     ),
+    importOriginal: v.optional(
+      v.object({
+        title: v.string(),
+        description: v.string(),
+        ingredients: v.array(
+          v.object({
+            name: v.string(),
+            quantity: v.string(),
+            unit: v.optional(v.string()),
+            normalizedName: v.optional(v.string()),
+            iconKey: v.optional(v.string()),
+            section: v.optional(
+              v.union(
+                v.literal('produce'),
+                v.literal('dairy'),
+                v.literal('meat'),
+                v.literal('seafood'),
+                v.literal('seasoning'),
+                v.literal('pantry'),
+                v.literal('frozen'),
+                v.literal('bakery'),
+                v.literal('uncategorized'),
+                v.literal('other')
+              )
+            ),
+            classificationConfidence: v.optional(v.number()),
+            classificationSource: v.optional(
+              v.union(
+                v.literal('exact'),
+                v.literal('alias'),
+                v.literal('token'),
+                v.literal('fallback')
+              )
+            ),
+          })
+        ),
+        steps: v.array(
+          v.object({
+            instruction: v.string(),
+            durationSeconds: v.optional(v.number()),
+          })
+        ),
+      })
+    ),
+    narrativeContent: v.optional(
+      v.object({
+        provider: v.union(v.literal('openai'), v.literal('heuristic')),
+        generatedAt: v.number(),
+        openingLine: v.optional(v.string()),
+        completionLine: v.optional(v.string()),
+        nutritionNotes: v.array(v.string()),
+        stepNarratives: v.array(
+          v.object({
+            stepIndex: v.number(),
+            assistantInstruction: v.optional(v.string()),
+            mascotLine: v.optional(v.string()),
+            checklistItems: v.optional(
+              v.array(
+                v.object({
+                  id: v.string(),
+                  text: v.string(),
+                  xpEligible: v.optional(v.boolean()),
+                })
+              )
+            ),
+            skillTip: v.optional(v.string()),
+          })
+        ),
+      })
+    ),
+    enrichment: v.optional(
+      v.object({
+        provider: v.union(v.literal('openai'), v.literal('heuristic')),
+        model: v.optional(v.string()),
+        warnings: v.array(v.string()),
+      })
+    ),
     source: v.union(
       v.literal('ai-generated'),
       v.literal('imported'),
@@ -110,6 +187,56 @@ export default defineSchema({
   })
     .index('by_user', ['createdBy'])
     .index('by_source', ['source']),
+
+  recipe_import_sessions: defineTable({
+    userId: v.id('users'),
+    requestId: v.string(),
+    url: v.string(),
+    overallStatus: v.union(
+      v.literal('running'),
+      v.literal('completed'),
+      v.literal('failed')
+    ),
+    currentStage: v.optional(
+      v.union(
+        v.literal('validate_url'),
+        v.literal('fetch_html'),
+        v.literal('parse_recipe'),
+        v.literal('classify_ingredients'),
+        v.literal('enrich_narrative'),
+        v.literal('finalize')
+      )
+    ),
+    stages: v.array(
+      v.object({
+        key: v.union(
+          v.literal('validate_url'),
+          v.literal('fetch_html'),
+          v.literal('parse_recipe'),
+          v.literal('classify_ingredients'),
+          v.literal('enrich_narrative'),
+          v.literal('finalize')
+        ),
+        status: v.union(
+          v.literal('pending'),
+          v.literal('running'),
+          v.literal('completed'),
+          v.literal('degraded'),
+          v.literal('failed')
+        ),
+        startedAt: v.optional(v.number()),
+        endedAt: v.optional(v.number()),
+        message: v.optional(v.string()),
+      })
+    ),
+    degradedWarnings: v.array(v.string()),
+    failureMessage: v.optional(v.string()),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index('by_user_request', ['userId', 'requestId'])
+    .index('by_user_updated', ['userId', 'updatedAt']),
 
   cookbooks: defineTable({
     name: v.string(),
@@ -208,7 +335,9 @@ export default defineSchema({
       v.literal('recipe_saved'),
       v.literal('recipe_completed'),
       v.literal('cook_session_completed'),
-      v.literal('daily_active')
+      v.literal('daily_active'),
+      v.literal('step_checklist_completed'),
+      v.literal('step_timer_completed')
     ),
     recipeId: v.optional(v.id('recipes')),
     occurredAt: v.number(),
@@ -296,6 +425,51 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_recipe', ['userId', 'recipeId']),
+
+  user_skill_progress: defineTable({
+    userId: v.id('users'),
+    knifeXp: v.number(),
+    heatXp: v.number(),
+    flavorXp: v.number(),
+    knifeLevel: v.number(),
+    heatLevel: v.number(),
+    flavorLevel: v.number(),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  recipe_daily_xp_caps: defineTable({
+    userId: v.id('users'),
+    recipeId: v.id('recipes'),
+    localDate: v.string(),
+    microXpAwarded: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user_recipe_date', ['userId', 'recipeId', 'localDate'])
+    .index('by_user_date', ['userId', 'localDate']),
+
+  cook_step_receipts: defineTable({
+    userId: v.id('users'),
+    recipeId: v.id('recipes'),
+    clientSessionId: v.string(),
+    stepIndex: v.number(),
+    checklistItemId: v.string(),
+    interactionType: v.union(v.literal('checklist_complete'), v.literal('timer_complete')),
+    occurredAt: v.number(),
+    localDate: v.string(),
+    timezone: v.string(),
+    idempotencyKey: v.string(),
+    xpAwarded: v.number(),
+    flavorDelta: v.number(),
+    textureDelta: v.number(),
+    skillXpDelta: v.object({
+      knife: v.number(),
+      heat: v.number(),
+      flavor: v.number(),
+    }),
+  })
+    .index('by_idempotency', ['idempotencyKey'])
+    .index('by_user_time', ['userId', 'occurredAt'])
+    .index('by_user_session_step_item', ['userId', 'clientSessionId', 'stepIndex', 'checklistItemId']),
 
   subscriptions: defineTable({
     userId: v.id('users'),

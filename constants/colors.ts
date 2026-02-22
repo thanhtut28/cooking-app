@@ -14,6 +14,7 @@ export const colors = {
    background: "#FFFFFF",
    surface: "#F7F7F7",
    surfaceElevated: "#FFFFFF",
+   cream: "#FFF8E7",
 
    textPrimary: "#2B2B2B",
    textSecondary: "#777777",
@@ -27,8 +28,13 @@ export const colors = {
 
    border: "#E5E5E5",
    borderLight: "#F0F0F0",
+   surfaceBorderStrong: "#EEEEEE",
 
    overlay: "rgba(0, 0, 0, 0.5)",
+   overlaySoftOnDark: "rgba(255,255,255,0.4)",
+   overlaySoft: "rgba(255,255,255,0.25)",
+   overlaySubtle: "rgba(255,255,255,0.2)",
+   shadowSoft: "rgba(0,0,0,0.1)",
 
    streak: "#FF9600",
    streakAtRisk: "#FF4B4B",
@@ -40,6 +46,11 @@ export const colors = {
 
    coral: "#FF7F6B",
    coralDark: "#D45A48",
+   dangerButton: "#FF6B6B",
+   dangerButtonDark: "#C0392B",
+   successButton: "#6BCB77",
+   successButtonDark: "#3D8B4D",
+   buttonLedgeNeutral: "#D0D0D0",
 
    red: "#FF4B4B",
    redDark: "#CC2222",
@@ -51,6 +62,10 @@ export const colors = {
    purpleDark: "#A855E0",
    blue: "#1CB0F6",
    blueDark: "#0095D9",
+   brown: "#805030",
+   brownDark: "#603010",
+   textOnPrimaryStrong: "#4A2E1B",
+   creamWarm: "#FFF8E7",
 
    grey: "#A0A0A0",
    greyDark: "#707070",

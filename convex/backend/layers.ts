@@ -4,6 +4,7 @@ import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import { ConsoleLoggerLayer } from "./services/logger";
 import { IngredientClassifierLive } from "./services/ingredientClassifier";
 import { NutritionEstimatorLive } from "./services/nutritionEstimator";
+import { RecipeNarrativeEnricherLive } from "./services/recipeNarrativeEnricher";
 import { RecipeParserLive } from "./services/recipeParser";
 import { makeRecipeReadRepositoryLayer } from "./services/recipeReadRepository";
 import { makeRecipeWriteRepositoryLayer } from "./services/recipeWriteRepository";
@@ -12,7 +13,10 @@ import { makeUserRepositoryLayer } from "./services/userRepository";
 
 export const recipeImportLayer = Layer.merge(
   Layer.merge(ConsoleLoggerLayer, UrlFetcherLive),
-  Layer.merge(RecipeParserLive, IngredientClassifierLive)
+  Layer.merge(
+    Layer.merge(RecipeParserLive, IngredientClassifierLive),
+    RecipeNarrativeEnricherLive
+  )
 );
 
 export function makeRecipeReadLayer(db: DatabaseReader) {

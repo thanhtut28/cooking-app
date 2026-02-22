@@ -1,6 +1,8 @@
 import type { StyleProp, TextStyle } from "react-native";
 import { StyleSheet, Text } from "react-native";
 
+import { normalizeIngredientTextForDisplay } from "@/lib/utils/ingredient-display-normalizer";
+
 interface QuantityLabelProps {
   quantityUnitLabel?: string;
   ingredientName: string;
@@ -37,9 +39,15 @@ export function QuantityLabel({
   fractionTextStyle,
   numberOfLines,
 }: QuantityLabelProps) {
-  const label = quantityUnitLabel
-    ? `${quantityUnitLabel} ${ingredientName}`
-    : ingredientName;
+  const normalizedIngredientName = normalizeIngredientTextForDisplay(ingredientName);
+  const normalizedQuantityUnitLabel = quantityUnitLabel
+    ? normalizeIngredientTextForDisplay(quantityUnitLabel)
+    : "";
+  const label = normalizeIngredientTextForDisplay(
+    normalizedQuantityUnitLabel
+      ? `${normalizedQuantityUnitLabel} ${normalizedIngredientName}`
+      : normalizedIngredientName
+  );
   const tokens = label.split(/(\s+)/);
   const hasFraction = tokens.some((token) => FRACTION_TOKEN_REGEX.test(token));
 

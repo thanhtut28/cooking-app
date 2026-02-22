@@ -1,8 +1,8 @@
 import { memo } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { typography } from "@/constants/typography";
+import { deriveDepthPitColors } from "@/lib/utils/depth-colors";
 
 interface GemBadgeProps {
    count: number;
@@ -12,27 +12,95 @@ interface GemBadgeProps {
    size?: number;
 }
 
-function GemBadgeComponent({ count, color, colorDark, style, size = 44 }: GemBadgeProps) {
-   const scale = size / 44;
+function GemBadgeComponent({ count, color, colorDark, style, size = 36 }: GemBadgeProps) {
+   const depth = Math.max(3, size * 0.1);
+   const radius = size * 0.4;
+   const { pitFill, pitBorder } = deriveDepthPitColors(colorDark);
+
+   // Refined aesthetic constants
+   const innerRadius = Math.max(radius - 2, 0);
+   const glossInset = Math.max(3, Math.min(5, Math.round(radius * 0.15)));
+   const glossHeight = Math.max(10, Math.min(14, size * 0.36));
+   const glossRadius = Math.max(innerRadius - glossInset + 1, 0);
+   const contentPaddingTop = Math.max(1, Math.min(2, Math.round(size * 0.04)));
+   const contentBottomOffset = Math.max(1, depth - 2);
 
    return (
-      <View style={[styles.container, { width: size, height: size }, style]}>
-         <Svg width={size} height={size} viewBox="0 0 44 44" fill="none">
-            <Circle cx={22} cy={26} r={18} fill="rgba(0,0,0,0.12)" />
-            <Rect x={6} y={10} width={32} height={30} rx={14} fill={colorDark} />
-            <Rect x={6} y={6} width={32} height={30} rx={14} fill={color} />
-            <Path
-               d="M12 12C12 10 16 8 22 8C28 8 32 10 32 12"
-               stroke="white"
-               strokeWidth={3}
-               strokeLinecap="round"
-               opacity={0.3}
+      <View
+         style={[
+            { width: size, height: size + depth, justifyContent: "center", alignItems: "center" },
+            style,
+         ]}
+      >
+         {/* Hole / Shadow Pit */}
+         <View
+            style={[
+               styles.hole,
+               {
+                  width: size,
+                  height: size,
+                  top: depth,
+                  borderRadius: radius,
+                  backgroundColor: pitFill,
+                  borderColor: pitBorder,
+               },
+            ]}
+         />
+
+         {/* Main Body */}
+         <View
+            style={[
+               styles.body,
+               {
+                  width: size,
+                  height: size,
+                  backgroundColor: color,
+                  borderColor: colorDark,
+                  borderRadius: radius,
+                  position: "relative",
+               },
+            ]}
+         >
+            {/* Gloss Overlay */}
+            <View
+               style={[
+                  styles.buttonGloss,
+                  {
+                     top: glossInset,
+                     left: glossInset,
+                     right: glossInset,
+                     height: glossHeight,
+                     borderRadius: glossRadius,
+                  },
+               ]}
             />
-            <Circle cx={31} cy={13} r={1.5} fill="white" opacity={0.7} />
-            <Circle cx={29} cy={15} r={0.8} fill="white" opacity={0.4} />
-         </Svg>
-         <View style={styles.textOverlay}>
-            <Text style={[styles.text, { fontSize: 16 * scale }]}>{count}</Text>
+
+            {/* Content Segment */}
+            <View
+               style={[
+                  styles.content,
+                  {
+                     paddingTop: contentPaddingTop,
+                     marginBottom: contentBottomOffset,
+                  },
+               ]}
+            >
+               <Text style={[styles.text, { fontSize: size * 0.45 }]}>{count}</Text>
+            </View>
+
+            {/* Bottom Bevel */}
+            <View
+               style={[
+                  styles.buttonBevel,
+                  {
+                     bottom: 0,
+                     left: 0,
+                     right: 0,
+                     backgroundColor: colorDark,
+                     height: Math.max(2, depth),
+                  },
+               ]}
+            />
          </View>
       </View>
    );
@@ -41,18 +109,34 @@ function GemBadgeComponent({ count, color, colorDark, style, size = 44 }: GemBad
 export const GemBadge = memo(GemBadgeComponent);
 
 const styles = StyleSheet.create({
-   container: {
-      justifyContent: "center",
-      alignItems: "center",
+   hole: {
+      position: "absolute",
+      borderWidth: 2,
    },
-   textOverlay: {
+   body: {
       position: "absolute",
       top: 0,
-      left: 0,
-      right: 0,
-      bottom: 6,
+      borderWidth: 2,
+      borderBottomWidth: 0,
+      overflow: "hidden",
       alignItems: "center",
       justifyContent: "center",
+   },
+   buttonGloss: {
+      position: "absolute",
+      top: 2,
+      left: 2,
+      right: 2,
+      height: "40%",
+      backgroundColor: "rgba(255,255,255,0.25)",
+      zIndex: 1,
+   },
+   content: {
+      zIndex: 2,
+   },
+   buttonBevel: {
+      position: "absolute",
+      zIndex: 1,
    },
    text: {
       ...typography.bodyBold,

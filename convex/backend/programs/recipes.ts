@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 
 import {
+  formatUnknownCause,
   InvalidUrlError,
   RecipeParseError,
   RepositoryError,
@@ -9,14 +10,65 @@ import {
 import { IngredientClassifier } from "../services/ingredientClassifier";
 import { AppLogger } from "../services/logger";
 import { NutritionEstimator } from "../services/nutritionEstimator";
+import { RecipeNarrativeEnricher } from "../services/recipeNarrativeEnricher";
 import { RecipeParser } from "../services/recipeParser";
 import { RecipeReadRepository } from "../services/recipeReadRepository";
 import { RecipeWriteRepository } from "../services/recipeWriteRepository";
 import { UrlFetcher } from "../services/urlFetcher";
-import type { NutritionEstimate, SaveRecipeInput } from "../types";
+import type {
+  NutritionEstimate,
+  RecipeImportStageUpdate,
+  SaveRecipeInput,
+} from "../types";
 import type { Doc, Id } from "../../_generated/dataModel";
 
-export function importRecipeFromUrlProgram(url: string) {
+interface ImportRecipeFromUrlProgramOptions {
+  readonly onStageUpdate?: (
+    update: RecipeImportStageUpdate
+  ) => void | Promise<void>;
+}
+
+function formatImportStageFailure(error: unknown): string {
+  const maybeTag =
+    typeof error === "object" && error !== null && "_tag" in error
+      ? String((error as { _tag?: string })._tag)
+      : null;
+
+  switch (maybeTag) {
+    case "InvalidUrlError":
+      return "Please provide a valid URL.";
+    case "UrlFetchError":
+      return "Unable to fetch this page.";
+    case "RecipeParseError":
+      return "Could not find a recipe on this page.";
+    case "RepositoryError":
+      return "Import pipeline hit a storage error.";
+    default:
+      return formatUnknownCause(error);
+  }
+}
+
+function reportImportStage(
+  options: ImportRecipeFromUrlProgramOptions | undefined,
+  update: RecipeImportStageUpdate
+) {
+  if (!options?.onStageUpdate) {
+    return Effect.void;
+  }
+
+  return Effect.tryPromise({
+    try: () => Promise.resolve(options.onStageUpdate?.(update)),
+    catch: () => undefined,
+  }).pipe(
+    Effect.catchAll(() => Effect.void),
+    Effect.asVoid
+  );
+}
+
+export function importRecipeFromUrlProgram(
+  url: string,
+  options?: ImportRecipeFromUrlProgramOptions
+) {
   const startedAt = Date.now();
 
   return Effect.gen(function* () {
@@ -24,21 +76,127 @@ export function importRecipeFromUrlProgram(url: string) {
     const fetcher = yield* UrlFetcher;
     const parser = yield* RecipeParser;
     const ingredientClassifier = yield* IngredientClassifier;
+    const narrativeEnricher = yield* RecipeNarrativeEnricher;
 
     yield* logger.info("recipe.import.started", { url });
 
-    const html = yield* fetcher.fetchHtml(url);
-    const parsedRecipe = yield* parser.parseFromHtml(html, url);
-    const enrichedIngredients = yield* ingredientClassifier.classifyIngredients(
-      parsedRecipe.ingredients
+    yield* reportImportStage(options, {
+      stage: "fetch_html",
+      status: "running",
+      message: "Fetching recipe page...",
+    });
+    const html = yield* fetcher.fetchHtml(url).pipe(
+      Effect.tapError((error) =>
+        reportImportStage(options, {
+          stage: "fetch_html",
+          status: "failed",
+          message: formatImportStageFailure(error),
+        })
+      )
     );
-    const enrichedRecipe = { ...parsedRecipe, ingredients: enrichedIngredients };
+    yield* reportImportStage(options, {
+      stage: "fetch_html",
+      status: "completed",
+      message: "Page fetched.",
+    });
 
+    yield* reportImportStage(options, {
+      stage: "parse_recipe",
+      status: "running",
+      message: "Parsing ingredients and steps...",
+    });
+    const parsedRecipe = yield* parser.parseFromHtml(html, url).pipe(
+      Effect.tapError((error) =>
+        reportImportStage(options, {
+          stage: "parse_recipe",
+          status: "failed",
+          message: formatImportStageFailure(error),
+        })
+      )
+    );
+    yield* reportImportStage(options, {
+      stage: "parse_recipe",
+      status: "completed",
+      message: `${parsedRecipe.ingredients.length} ingredients, ${parsedRecipe.steps.length} steps detected.`,
+    });
+
+    yield* reportImportStage(options, {
+      stage: "classify_ingredients",
+      status: "running",
+      message: "Classifying ingredients...",
+    });
+    const enrichedIngredients = yield* ingredientClassifier
+      .classifyIngredients(parsedRecipe.ingredients)
+      .pipe(
+        Effect.tapError((error) =>
+          reportImportStage(options, {
+            stage: "classify_ingredients",
+            status: "failed",
+            message: formatImportStageFailure(error),
+          })
+        )
+      );
+    yield* reportImportStage(options, {
+      stage: "classify_ingredients",
+      status: "completed",
+      message: "Ingredient map ready.",
+    });
+
+    const recipeWithIngredients = { ...parsedRecipe, ingredients: enrichedIngredients };
+    yield* reportImportStage(options, {
+      stage: "enrich_narrative",
+      status: "running",
+      message: "Building narrative guidance...",
+    });
+    const enrichedRecipe = yield* narrativeEnricher
+      .enrichParsedRecipe(recipeWithIngredients)
+      .pipe(
+        Effect.tapError((error) =>
+          reportImportStage(options, {
+            stage: "enrich_narrative",
+            status: "failed",
+            message: formatImportStageFailure(error),
+          })
+        )
+      );
+
+    if ((enrichedRecipe.enrichment?.warnings.length ?? 0) > 0) {
+      yield* logger.warn("recipe.import.enrichment.warn", {
+        url,
+        warnings: enrichedRecipe.enrichment?.warnings,
+      });
+
+      yield* reportImportStage(options, {
+        stage: "enrich_narrative",
+        status: "degraded",
+        message:
+          enrichedRecipe.enrichment?.warnings[0] ??
+          "AI enrichment was degraded, fallback narrative applied.",
+      });
+    } else {
+      yield* reportImportStage(options, {
+        stage: "enrich_narrative",
+        status: "completed",
+        message: "Narrative guidance ready.",
+      });
+    }
+
+    yield* reportImportStage(options, {
+      stage: "finalize",
+      status: "running",
+      message: "Finalizing imported recipe...",
+    });
     yield* logger.info("recipe.import.succeeded", {
       url,
       durationMs: Date.now() - startedAt,
       ingredientCount: enrichedRecipe.ingredients.length,
       stepCount: enrichedRecipe.steps.length,
+      enrichmentProvider: enrichedRecipe.enrichment?.provider,
+    });
+    yield* reportImportStage(options, {
+      stage: "finalize",
+      status: "completed",
+      message: "Import complete.",
     });
 
     return enrichedRecipe;

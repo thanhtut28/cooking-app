@@ -6,9 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ImportBrowserState } from "@/components/recipe/import/import-browser-state";
 import { ImportErrorState } from "@/components/recipe/import/import-error-state";
 import { ImportHeader } from "@/components/recipe/import/import-header";
+import { ImportLoadingState } from "@/components/recipe/import/import-loading-state";
 import { ImportPreviewState } from "@/components/recipe/import/import-preview-state";
-import { IMPORT_LOADING_MESSAGES } from "@/components/recipe/import/types";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { colors } from "@/constants/colors";
 import { spacing } from "@/constants/spacing";
 import { useRecipeImportFlow } from "@/lib/hooks/use-recipe-import-flow";
@@ -24,6 +23,7 @@ export default function ImportRecipeScreen() {
       enteredUrl,
       errorMessage,
       parsedRecipe,
+      importProgress,
       cookbooks,
       saving,
       screenState,
@@ -40,6 +40,7 @@ export default function ImportRecipeScreen() {
       handleReset,
       handleSave,
    } = useRecipeImportFlow();
+   const resolvedImportErrorMessage = importProgress?.failureMessage ?? errorMessage;
 
    return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -64,12 +65,7 @@ export default function ImportRecipeScreen() {
 
          {screenState === "loading" ? (
             <View style={styles.centeredState}>
-               <LoadingSpinner
-                  messages={[
-                     `Analyzing ${currentUrl}`,
-                     ...IMPORT_LOADING_MESSAGES,
-                  ]}
-               />
+               <ImportLoadingState progress={importProgress} currentUrl={currentUrl} />
             </View>
          ) : null}
 
@@ -80,7 +76,7 @@ export default function ImportRecipeScreen() {
                keyboardShouldPersistTaps="handled"
             >
                <Animated.View entering={FadeIn.duration(200)}>
-                  <ImportErrorState errorMessage={errorMessage} onRetry={handleReset} />
+                  <ImportErrorState errorMessage={resolvedImportErrorMessage} onRetry={handleReset} />
                </Animated.View>
             </ScrollView>
          ) : null}
